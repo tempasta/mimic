@@ -1,4 +1,4 @@
-"""Universal Macro Creator package."""
+"""Mimic package."""
 
 from .version import __version__
 

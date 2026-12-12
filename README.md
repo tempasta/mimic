@@ -1,6 +1,6 @@
 <div align="center">
 
-<h1>Universal Macro Creator</h1>
+<h1>Mimic</h1>
 
 <p>
 A friendly Windows app for building screen-detection macros without writing a line of code.
@@ -14,7 +14,7 @@ whenever that thing shows up again.
 [![OpenCV](https://img.shields.io/badge/OpenCV-4.x-5C3EE8?style=for-the-badge&logo=opencv&logoColor=white)](https://opencv.org/)
 [![Tkinter](https://img.shields.io/badge/UI-Tkinter-FF6F00?style=for-the-badge)](https://docs.python.org/3/library/tkinter.html)
 
-<img src="docs/images/main-window.png" alt="Universal Macro Creator main window" width="900">
+<img src="docs/images/main-window.png" alt="Mimic main window" width="900">
 
 </div>
 
@@ -173,14 +173,14 @@ The console at the bottom tells you what happened.
 - **Import (Base64)** accepts that string, writes the images into the right profile folder, and
   adds the profile or macro. If a name already exists, it gets a numbered suffix.
 
-The string is `UMC1:` followed by zlib-compressed JSON encoded as Base64. It is safe to paste
+The string is `MIMIC1:` followed by zlib-compressed JSON encoded as Base64. It is safe to paste
 into chat or save as a text file.
 
 ## Project layout
 
 ```text
 main.py                       # entry point
-macro_creator/
+mimic/
   app.py                      # Tk application, profiles and macro UI
   models.py                   # Action, MacroTrigger, Macro, Profile
   storage.py                  # profiles.json load/save, recovery, legacy migration
@@ -207,7 +207,7 @@ Local build with [Nuitka](https://nuitka.net/):
 pip install nuitka ordered-set zstandard
 python -m nuitka --standalone --onefile --enable-plugin=tk-inter ^
   --windows-console-mode=disable --output-dir=build ^
-  --output-filename=UniversalMacroCreator.exe main.py
+  --output-filename=Mimic.exe main.py
 ```
 
 Or check releases. The workflow in `.github/workflows/build-windows.yml` builds the exe

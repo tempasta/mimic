@@ -1,9 +1,9 @@
-"""Entry point for Universal Macro Creator."""
+"""Entry point for Mimic."""
 
 import socket
 import sys
 
-from macro_creator.capture import set_dpi_awareness
+from mimic.capture import set_dpi_awareness
 
 _LOCK_PORT = 48765
 _lock_socket = None
@@ -34,14 +34,14 @@ def main() -> None:
             root.withdraw()
             messagebox.showwarning(
                 "Already Running",
-                "Universal Macro Creator is already running.",
+                "Mimic is already running.",
             )
             root.destroy()
         except Exception:
-            print("Universal Macro Creator is already running.", file=sys.stderr)
+            print("Mimic is already running.", file=sys.stderr)
         return
 
-    from macro_creator.app import MacroApp
+    from mimic.app import MacroApp
 
     app = MacroApp()
     app.mainloop()

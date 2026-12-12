@@ -21,8 +21,10 @@ from .paths import (
     unique_path,
 )
 
-PREFIX = "UMC1:"
-FORMAT = "universal-macro-creator"
+PREFIX = "MIMIC1:"
+LEGACY_PREFIXES = ("UMC1:",)
+FORMAT = "mimic"
+LEGACY_FORMATS = ("universal-macro-creator",)
 FORMAT_VERSION = 1
 
 
@@ -78,6 +80,11 @@ def decode_import(text: str) -> Dict[str, Any]:
 
     if text.startswith(PREFIX):
         text = text[len(PREFIX):].strip()
+    else:
+        for legacy in LEGACY_PREFIXES:
+            if text.startswith(legacy):
+                text = text[len(legacy):].strip()
+                break
 
     raw: bytes
     if text.startswith("{"):
@@ -90,8 +97,8 @@ def decode_import(text: str) -> Dict[str, Any]:
             raw = data
 
     payload = json.loads(raw.decode("utf-8"))
-    if payload.get("format") != FORMAT:
-        raise ValueError("Not a Universal Macro Creator export.")
+    if payload.get("format") not in (FORMAT, *LEGACY_FORMATS):
+        raise ValueError("Not a Mimic export.")
     if payload.get("type") not in ("profile", "macro"):
         raise ValueError("Unknown export type.")
     return payload

@@ -36,22 +36,22 @@ jobs:
             --assume-yes-for-downloads `
             --enable-plugin=tk-inter `
             --windows-console-mode=disable `
-            --include-package=macro_creator `
+            --include-package=mimic `
             --output-dir=build `
-            --output-filename=UniversalMacroCreator.exe `
+            --output-filename=Mimic.exe `
             main.py
 
       - name: Upload artifact
         uses: actions/upload-artifact@v4
         with:
-          name: universal-macro-creator-windows
-          path: build/UniversalMacroCreator.exe
+          name: mimic-windows
+          path: build/Mimic.exe
           if-no-files-found: error
 
       - name: Attach to release
         if: startsWith(github.ref, 'refs/tags/v')
         uses: softprops/action-gh-release@v2
         with:
-          files: build/UniversalMacroCreator.exe
+          files: build/Mimic.exe
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

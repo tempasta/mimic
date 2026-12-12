@@ -82,7 +82,7 @@ class MacroApp(tk.Tk):
         apply_dark_theme(self)
         self.settings = settings_mod.load_settings()
         self._apply_settings(self.settings)
-        self.title(f"Universal Macro Creator v{__version__}")
+        self.title(f"Mimic v{__version__}")
         self.geometry(self.settings.get("geometry", "1120x760"))
         self.minsize(940, 620)
 
@@ -596,7 +596,7 @@ class MacroApp(tk.Tk):
     def _about(self):
         messagebox.showinfo(
             "About",
-            f"Universal Macro Creator v{__version__}\n\nScreen-detection macro tool.\n"
+            f"Mimic v{__version__}\n\nScreen-detection macro tool.\n"
             "Profiles, Base64 import/export, background input.",
             parent=self,
         )
@@ -1398,7 +1398,7 @@ class MacroApp(tk.Tk):
     def _mark_dirty(self, dirty: bool = True):
         self._dirty = dirty
         suffix = " *" if self._dirty else ""
-        self.title(f"Universal Macro Creator v{__version__}{suffix}")
+        self.title(f"Mimic v{__version__}{suffix}")
 
     def _save_state(self) -> bool:
         if self.current_profile:
