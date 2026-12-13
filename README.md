@@ -16,16 +16,16 @@ Mimic watches part of your screen for an image or some text. When that thing sho
 **[License](#license)**
 
 <p>
-  <img alt="Version" src="https://img.shields.io/badge/VERSION-v1.0.0-3b82f6?style=for-the-badge&labelColor=11151c">
-  <a href="https://github.com/tempasta/mimic/stargazers"><img alt="Stars" src="https://img.shields.io/github/stars/tempasta/mimic?style=for-the-badge&label=STARS&labelColor=11151c&color=60a5fa"></a>
-  <a href="https://github.com/tempasta/mimic/commits/main"><img alt="Last commit" src="https://img.shields.io/github/last-commit/tempasta/mimic?style=for-the-badge&label=LAST%20COMMIT&labelColor=11151c&color=2563eb"></a>
-  <a href="LICENSE"><img alt="License" src="https://img.shields.io/badge/LICENSE-MIT-1d4ed8?style=for-the-badge&labelColor=11151c"></a>
+  <img alt="Version" src="https://img.shields.io/badge/VERSION-v1.0.0-2f4f7f?style=for-the-badge&labelColor=1a2029">
+  <a href="https://github.com/tempasta/mimic/stargazers"><img alt="Stars" src="https://img.shields.io/github/stars/tempasta/mimic?style=for-the-badge&label=STARS&labelColor=1a2029&color=3a5f94"></a>
+  <a href="https://github.com/tempasta/mimic/commits/main"><img alt="Last commit" src="https://img.shields.io/github/last-commit/tempasta/mimic?style=for-the-badge&label=LAST%20COMMIT&labelColor=1a2029&color=2f4f6e"></a>
+  <a href="LICENSE"><img alt="License" src="https://img.shields.io/badge/LICENSE-MIT-2f4f7f?style=for-the-badge&labelColor=1a2029"></a>
 </p>
 <p>
-  <img alt="Windows" src="https://img.shields.io/badge/WINDOWS%2010%20%2F%2011-0078D6?style=for-the-badge&logo=windows&logoColor=white">
-  <a href="https://www.python.org/"><img alt="Python" src="https://img.shields.io/badge/PYTHON%203.10%2B-3776AB?style=for-the-badge&logo=python&logoColor=white"></a>
-  <a href="https://opencv.org/"><img alt="OpenCV" src="https://img.shields.io/badge/OPENCV%204.x-5C3EE8?style=for-the-badge&logo=opencv&logoColor=white"></a>
-  <img alt="Tkinter" src="https://img.shields.io/badge/UI-TKINTER-FF6F00?style=for-the-badge">
+  <img alt="Windows" src="https://img.shields.io/badge/WINDOWS%2010%20%2F%2011-2f4f7f?style=for-the-badge&logo=windows&logoColor=dce1e9">
+  <a href="https://www.python.org/"><img alt="Python" src="https://img.shields.io/badge/PYTHON%203.10%2B-3a5f94?style=for-the-badge&logo=python&logoColor=dce1e9"></a>
+  <a href="https://opencv.org/"><img alt="OpenCV" src="https://img.shields.io/badge/OPENCV%204.x-2f4f6e?style=for-the-badge&logo=opencv&logoColor=dce1e9"></a>
+  <img alt="Tkinter" src="https://img.shields.io/badge/UI-TKINTER-3f5f8f?style=for-the-badge&logoColor=dce1e9">
 </p>
 
 <img src="docs/images/main-window.png" alt="The Mimic main window: profiles on the left, the macro list and trigger settings in the middle, and the execution log below" width="760">
