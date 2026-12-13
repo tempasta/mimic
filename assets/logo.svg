@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512">
+  <defs>
+    <clipPath id="clip-shape">
+      <rect width="100%" height="100%" rx="60px" ry="60px" />
+    </clipPath>
+    <linearGradient id="logo-bg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#2f4f7f" />
+      <stop offset="1" stop-color="#2f4f6e" />
+    </linearGradient>
+    <filter id="shadow-0" x="-200%" y="-200%" width="500%" height="500%">
+      <feDropShadow dx="0" dy="6.8267" stdDeviation="5.9733" flood-color="#0a0a0a" flood-opacity="0.24" />
+    </filter>
+  </defs>
+  <g clip-path="url(#clip-shape)">
+    <rect width="100%" height="100%" fill="url(#logo-bg)" />
+    <g transform="translate(254, 256) scale(1.171875, 1.171875) rotate(0) translate(-128, -128)" opacity="1" style="mix-blend-mode: normal" filter="url(#shadow-0)">
+      <title fill="#1a2029">ph:eye-fill</title>
+      <path fill="#dce1e9" d="M247.31 124.76c-.35-.79-8.82-19.58-27.65-38.41C194.57 61.26 162.88 48 128 48S61.43 61.26 36.34 86.35C17.51 105.18 9 124 8.69 124.76a8 8 0 0 0 0 6.5c.35.79 8.82 19.57 27.65 38.4C61.43 194.74 93.12 208 128 208s66.57-13.26 91.66-38.34c18.83-18.83 27.3-37.61 27.65-38.4a8 8 0 0 0 0-6.5M128 168a40 40 0 1 1 40-40a40 40 0 0 1-40 40" />
+    </g>
+  </g>
+</svg>

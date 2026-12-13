@@ -55,3 +55,9 @@ assets/
 # Secrets
 .env
 .env.*
+
+# Application branding assets
+!assets/
+!assets/logo.svg
+!assets/logo.png
+!assets/logo.ico

@@ -36,6 +36,9 @@ jobs:
             --assume-yes-for-downloads `
             --enable-plugin=tk-inter `
             --windows-console-mode=disable `
+            --windows-icon-from-ico=assets/logo.ico `
+            --include-data-files=assets/logo.svg=assets/logo.svg `
+            --include-data-files=assets/logo.png=assets/logo.png `
             --include-package=mimic `
             --output-dir=build `
             --output-filename=Mimic.exe `
