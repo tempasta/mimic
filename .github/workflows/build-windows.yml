@@ -8,6 +8,10 @@ on:
 jobs:
   build:
     runs-on: windows-latest
+    permissions:
+      contents: write
+    env:
+      RELEASE_VERSION: ${{ github.ref_name }}
 
     steps:
       - name: Checkout
@@ -28,6 +32,7 @@ jobs:
       - name: Build with Nuitka
         shell: pwsh
         run: |
+          $exeName = "Mimic-$env:RELEASE_VERSION.exe"
           python -m nuitka `
             --standalone `
             --onefile `
@@ -39,20 +44,24 @@ jobs:
             --include-data-files=assets/logo.png=assets/logo.png `
             --include-package=mimic `
             --output-dir=build `
-            --output-filename=Mimic.exe `
+            --output-filename=$exeName `
             main.py
+          Compress-Archive `
+            -LiteralPath "build/$exeName" `
+            -DestinationPath "build/Mimic-$env:RELEASE_VERSION-windows.zip" `
+            -CompressionLevel Optimal
 
       - name: Upload artifact
         uses: actions/upload-artifact@v4
         with:
-          name: mimic-windows
-          path: build/Mimic.exe
+          name: mimic-windows-${{ github.ref_name }}
+          path: build/Mimic-${{ github.ref_name }}-windows.zip
           if-no-files-found: error
 
       - name: Attach to release
         if: startsWith(github.ref, 'refs/tags/v')
         uses: softprops/action-gh-release@v2
         with:
-          files: build/Mimic.exe
+          files: build/Mimic-${{ github.ref_name }}-windows.zip
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
