@@ -92,7 +92,7 @@ pip install -r requirements.txt
 python main.py
 ```
 
-If there is a release build available, you can also download `Mimic.exe` from the [releases page](https://github.com/tempasta/mimic/releases) and skip Python entirely.
+If there is a release build available, **you can also download an executable** from the [releases page](https://github.com/tempasta/mimic/releases) and skip Python entirely.
 
 Text triggers need Tesseract OCR. It is optional for everything else. Install the [UB-Mannheim build](https://github.com/UB-Mannheim/tesseract/wiki) and make sure `tesseract` is on your `PATH`.
 
