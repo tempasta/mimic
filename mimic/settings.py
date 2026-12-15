@@ -19,6 +19,7 @@ DEFAULTS: Dict[str, Any] = {
     "default_loop_delay": 0.5,
     "confirm_delete": True,
     "max_log_entries": 3000,
+    "theme": "Default (Mimic)",
 }
 
 

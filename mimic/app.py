@@ -38,8 +38,9 @@ from .models import (
 from .overlays import RegionSelector, ScanVisualizerOverlay
 from .paths import abs_path, profile_asset_dir, rel_path
 from .theme import (
+    DEFAULT_THEME,
     PALETTE,
-    apply_dark_theme,
+    apply_theme,
     apply_dark_titlebar,
     style_listbox,
     style_text,
@@ -92,8 +93,8 @@ class ToolTip:
 class MacroApp(tk.Tk):
     def __init__(self):
         super().__init__()
-        apply_dark_theme(self)
         self.settings = settings_mod.load_settings()
+        apply_theme(self, self.settings.get("theme", DEFAULT_THEME))
         self._apply_settings(self.settings)
         self.title(f"Mimic v{__version__}")
         self.geometry(self.settings.get("geometry", "1120x760"))
@@ -647,11 +648,18 @@ class MacroApp(tk.Tk):
         self.wait_window(dlg)
         if not dlg.result:
             return
+        old_theme = self.settings.get("theme", DEFAULT_THEME)
         self.settings.update(dlg.result)
         settings_mod.save_settings(self.settings)
         self._apply_settings(self.settings)
         self._refresh_hotkeys()
         self.log("App settings updated.")
+        if self.settings.get("theme", DEFAULT_THEME) != old_theme:
+            messagebox.showinfo(
+                "Theme Changed",
+                "The new theme will be applied the next time Mimic starts.",
+                parent=self,
+            )
 
     # ------------------------------------------------------------- Logging
     LEVEL_GLYPHS = {"info": "•", "success": "✔", "warning": "❗", "error": "✖"}

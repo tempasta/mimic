@@ -52,9 +52,126 @@ FONT = "Segoe UI"
 MONO_FONT = "Consolas"
 
 
-def apply_dark_theme(root: tk.Tk) -> dict:
-    """Apply the dark palette to the root window and all ttk widgets."""
-    PALETTE.update(DARK)
+def _blend(color_a: str, color_b: str, t: float) -> str:
+    """Blend two hex colors, ``t=0`` -> a, ``t=1`` -> b."""
+    a = color_a.lstrip("#")
+    b = color_b.lstrip("#")
+    channels = []
+    for i in (0, 2, 4):
+        ca = int(a[i:i + 2], 16)
+        cb = int(b[i:i + 2], 16)
+        channels.append(round(ca + (cb - ca) * t))
+    return "#%02x%02x%02x" % tuple(channels)
+
+
+def _make_theme(
+    bg, surface, surface2, input_bg, text, muted, accent, success,
+    warning, danger, cyan, purple, light=False,
+):
+    """Build a complete palette from a handful of core colors."""
+    white = "#ffffff"
+    ink = "#000000"
+    p = {
+        "bg": bg,
+        "surface": surface,
+        "surface2": surface2,
+        "input_bg": input_bg,
+        "border": _blend(surface2, text, 0.18),
+        "text": text,
+        "muted": muted,
+        "accent": accent,
+        "accent_hover": _blend(accent, ink if light else white, 0.15),
+        "accent_pressed": _blend(accent, ink, 0.2),
+        "selection": _blend(accent, bg, 0.45),
+        "success": success,
+        "success_bg": _blend(success, bg, 0.82),
+        "success_fg": _blend(success, bg, 0.25) if light else success,
+        "warning": warning,
+        "warning_bg": _blend(warning, bg, 0.82),
+        "warning_fg": _blend(warning, bg, 0.25) if light else warning,
+        "armed_bg": _blend(accent, bg, 0.82),
+        "armed_fg": _blend(accent, text, 0.35),
+        "danger": danger,
+        "danger_bg": _blend(danger, bg, 0.82),
+        "tree_bg": input_bg,
+        "log_bg": _blend(bg, white if light else ink, 0.35) if light else _blend(bg, ink, 0.3),
+        "white": white,
+        "accent_soft": _blend(accent, text, 0.35),
+        "cyan": cyan,
+        "purple": purple,
+        "action_mouse": cyan,
+        "action_key": purple,
+        "action_wait": muted,
+        "action_window": warning,
+        "action_system": success,
+        "row_alt": _blend(bg, surface, 0.5),
+    }
+    return p
+
+
+THEMES = {
+    "Default (Mimic)": dict(DARK),
+    "Catppuccin Mocha": _make_theme(
+        "#1e1e2e", "#313244", "#45475a", "#181825", "#cdd6f4", "#a6adc8",
+        "#89b4fa", "#a6e3a1", "#f9e2af", "#f38ba8", "#89dceb", "#cba6f7",
+    ),
+    "Catppuccin Macchiato": _make_theme(
+        "#24273a", "#363a4f", "#494d64", "#1e2030", "#cad3f5", "#a5adcb",
+        "#8aadf4", "#a6da95", "#eed49f", "#ed8796", "#91d7e3", "#c6a0f6",
+    ),
+    "Catppuccin Frappe": _make_theme(
+        "#303446", "#414559", "#51576d", "#292c3c", "#c6d0f5", "#a5adce",
+        "#8caaee", "#a6d189", "#e5c890", "#e78284", "#99d1db", "#ca9ee6",
+    ),
+    "Catppuccin Latte": _make_theme(
+        "#eff1f5", "#e6e9ef", "#ccd0da", "#ffffff", "#4c4f69", "#6c6f85",
+        "#1e66f5", "#40a02b", "#df8e1d", "#d20f39", "#04a5e5", "#8839ef",
+        light=True,
+    ),
+    "Gruvbox Dark": _make_theme(
+        "#282828", "#3c3836", "#504945", "#1d2021", "#ebdbb2", "#a89984",
+        "#89b0ae", "#b8bb26", "#fabd2f", "#fb4934", "#8ec07c", "#d3869b",
+    ),
+    "Gruvbox Light": _make_theme(
+        "#fbf1c7", "#ebdbb2", "#d5c4a1", "#f2e5bc", "#3c3836", "#7c6f64",
+        "#458588", "#79740e", "#b57614", "#9d0006", "#427b58", "#8f3f71",
+        light=True,
+    ),
+    "Dracula": _make_theme(
+        "#282a36", "#44475a", "#6272a4", "#21222c", "#f8f8f2", "#8b96b8",
+        "#bd93f9", "#50fa7b", "#f1fa8c", "#ff5555", "#8be9fd", "#ff79c6",
+    ),
+    "Nord": _make_theme(
+        "#2e3440", "#3b4252", "#434c5e", "#242933", "#eceff4", "#aeb6c4",
+        "#88c0d0", "#a3be8c", "#ebcb8b", "#bf616a", "#8fbcbb", "#b48ead",
+    ),
+    "Tokyo Night": _make_theme(
+        "#1a1b26", "#292e42", "#414868", "#16161e", "#c0caf5", "#7a86b8",
+        "#7aa2f7", "#9ece6a", "#e0af68", "#f7768e", "#7dcfff", "#bb9af7",
+    ),
+    "Solarized Dark": _make_theme(
+        "#002b36", "#073642", "#586e75", "#00212b", "#93a1a1", "#657b83",
+        "#268bd2", "#859900", "#b58900", "#dc322f", "#2aa198", "#6c71c4",
+    ),
+    "Solarized Light": _make_theme(
+        "#fdf6e3", "#eee8d5", "#d5cfba", "#ffffff", "#586e75", "#93a1a1",
+        "#268bd2", "#859900", "#b58900", "#dc322f", "#2aa198", "#6c71c4",
+        light=True,
+    ),
+}
+
+DEFAULT_THEME = "Default (Mimic)"
+
+
+def theme_names() -> list:
+    return list(THEMES.keys())
+
+
+def apply_theme(root: tk.Tk, name: str = DEFAULT_THEME) -> dict:
+    """Apply the named palette to the root window and all ttk widgets."""
+    palette = THEMES.get(name, THEMES[DEFAULT_THEME])
+    PALETTE.clear()
+    PALETTE.update(palette)
     p = PALETTE
 
     root.configure(bg=p["bg"])
@@ -220,6 +337,11 @@ def apply_dark_theme(root: tk.Tk) -> dict:
     style.configure("TScrollbar", background=p["surface2"], troughcolor=p["bg"])
 
     return p
+
+
+def apply_dark_theme(root: tk.Tk) -> dict:
+    """Backwards-compatible wrapper that applies the default Mimic theme."""
+    return apply_theme(root, DEFAULT_THEME)
 
 
 def style_text(widget: tk.Text, font=None) -> None:

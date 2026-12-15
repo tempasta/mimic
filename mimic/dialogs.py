@@ -22,7 +22,15 @@ from .models import (
 )
 from .overlays import PointPicker
 from .paths import profile_asset_dir, rel_path, unique_path
-from .theme import PALETTE, apply_dark_titlebar, center_on_parent, style_listbox, style_text
+from .theme import (
+    DEFAULT_THEME,
+    PALETTE,
+    apply_dark_titlebar,
+    center_on_parent,
+    style_listbox,
+    style_text,
+    theme_names,
+)
 
 
 class ActionEditorDialog(tk.Toplevel):
@@ -783,11 +791,18 @@ class SettingsDialog(tk.Toplevel):
         )
         ttk.Combobox(
             frame, textvariable=self.method_var, values=input_methods,
-            state="readonly", width=20,
+            state="readonly", width=26,
         ).grid(row=9, column=1, sticky="w", padx=6, pady=3)
 
+        ttk.Label(frame, text="Theme:").grid(row=10, column=0, sticky="w", pady=3)
+        self.theme_var = tk.StringVar(value=current.get("theme", DEFAULT_THEME))
+        ttk.Combobox(
+            frame, textvariable=self.theme_var, values=theme_names(),
+            state="readonly", width=26,
+        ).grid(row=10, column=1, sticky="w", padx=6, pady=3)
+
         btns = ttk.Frame(frame)
-        btns.grid(row=10, column=0, columnspan=2, pady=(14, 0))
+        btns.grid(row=11, column=0, columnspan=2, pady=(14, 0))
         ttk.Button(btns, text="Save", command=self._save).pack(side=tk.LEFT, padx=6)
         ttk.Button(btns, text="Cancel", command=self.destroy).pack(side=tk.LEFT, padx=6)
 
@@ -799,6 +814,7 @@ class SettingsDialog(tk.Toplevel):
             "grayscale_matching": bool(self.grayscale_var.get()),
             "confirm_delete": bool(self.confirm_delete_var.get()),
             "default_input_method": input_method_key(self.method_var.get()),
+            "theme": self.theme_var.get(),
         }
         floats = {"capture_interval", "default_confidence", "default_cooldown", "default_loop_delay"}
         ints = {"autosave_seconds", "max_log_entries"}
