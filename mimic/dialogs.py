@@ -11,7 +11,15 @@ from typing import Any, Dict, List, Optional, Tuple
 import cv2
 
 from .capture import ScreenCapture
-from .models import ACTION_TYPES, Action, Macro, action_icon, action_label
+from .models import (
+    ACTION_TYPES,
+    Action,
+    Macro,
+    action_icon,
+    action_label,
+    input_method_key,
+    input_method_label,
+)
 from .overlays import PointPicker
 from .paths import profile_asset_dir, rel_path, unique_path
 from .theme import PALETTE, apply_dark_titlebar, center_on_parent, style_listbox, style_text
@@ -50,15 +58,16 @@ class ActionEditorDialog(tk.Toplevel):
 
         ttk.Label(self, text="Action Type:").grid(row=0, column=0, sticky="w", padx=8, pady=6)
         initial_type = existing_action.type if existing_action else "mouse_click"
-        self.type_var = tk.StringVar(value=initial_type)
         type_values = list(ACTION_TYPES)
         if initial_type not in type_values:
             type_values.insert(0, initial_type)
+        self._type_labels = {action_label(t): t for t in type_values}
+        self.type_var = tk.StringVar(value=action_label(initial_type))
         type_cb = ttk.Combobox(
             self,
             textvariable=self.type_var,
             state="readonly",
-            values=type_values,
+            values=list(self._type_labels.keys()),
             width=22,
         )
         type_cb.grid(row=0, column=1, sticky="w", padx=8, pady=6)
@@ -142,9 +151,12 @@ class ActionEditorDialog(tk.Toplevel):
                 self.entries["y"].delete(0, tk.END)
                 self.entries["y"].insert(0, str(py))
 
+    def _current_type(self) -> str:
+        return self._type_labels.get(self.type_var.get(), self.type_var.get())
+
     def _refresh_fields(self, populate_existing: bool = False):
         self._clear_fields()
-        t = self.type_var.get()
+        t = self._current_type()
         if hasattr(self, "type_hint_lbl"):
             self.type_hint_lbl.config(text=f"{action_icon(t)}  {action_label(t)}")
         p = (
@@ -257,7 +269,7 @@ class ActionEditorDialog(tk.Toplevel):
             self._resize_to_content()
 
     def _save(self):
-        t = self.type_var.get()
+        t = self._current_type()
         params: Dict[str, Any] = {}
         float_keys = {
             "duration", "interval", "seconds", "scan_confidence",
@@ -766,7 +778,9 @@ class SettingsDialog(tk.Toplevel):
         add_entry(8, "Max log entries:", "max_log_entries", 3000)
 
         ttk.Label(frame, text="Default input method:").grid(row=9, column=0, sticky="w", pady=3)
-        self.method_var = tk.StringVar(value=current.get("default_input_method", "sendmessage_activate"))
+        self.method_var = tk.StringVar(
+            value=input_method_label(current.get("default_input_method", "sendmessage_activate"))
+        )
         ttk.Combobox(
             frame, textvariable=self.method_var, values=input_methods,
             state="readonly", width=20,
@@ -784,7 +798,7 @@ class SettingsDialog(tk.Toplevel):
         data: Dict[str, Any] = {
             "grayscale_matching": bool(self.grayscale_var.get()),
             "confirm_delete": bool(self.confirm_delete_var.get()),
-            "default_input_method": self.method_var.get(),
+            "default_input_method": input_method_key(self.method_var.get()),
         }
         floats = {"capture_interval", "default_confidence", "default_cooldown", "default_loop_delay"}
         ints = {"autosave_seconds", "max_log_entries"}

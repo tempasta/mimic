@@ -30,6 +30,9 @@ from .models import (
     MacroTrigger,
     Profile,
     action_color_key,
+    input_method_key,
+    input_method_label,
+    input_method_labels,
     iter_image_paths,
 )
 from .overlays import RegionSelector, ScanVisualizerOverlay
@@ -294,15 +297,12 @@ class MacroApp(tk.Tk):
         ttk.Button(win_btns, text="Pick...", width=8, command=self._pick_window).pack(side=tk.LEFT, padx=2)
 
         ttk.Label(trig_box, text="Input Method:").grid(row=1, column=3, sticky="w")
-        self.input_method_var = tk.StringVar(value="sendmessage_activate")
+        self.input_method_var = tk.StringVar(value=input_method_label("sendmessage_activate"))
         input_cb = ttk.Combobox(
             trig_box,
             textvariable=self.input_method_var,
-            values=[
-                "sendmessage_activate", "shift_window_activate", "postmessage_child",
-                "focus_restore_sendinput", "sendinput", "postmessage", "pyautogui",
-            ],
-            state="readonly", width=21,
+            values=input_method_labels(),
+            state="readonly", width=24,
         )
         input_cb.grid(row=1, column=4, sticky="w", padx=4)
 
@@ -643,11 +643,7 @@ class MacroApp(tk.Tk):
         CAPTURE_CACHE.interval = max(0.02, interval)
 
     def _open_settings(self):
-        methods = [
-            "sendmessage_activate", "shift_window_activate", "postmessage_child",
-            "focus_restore_sendinput", "sendinput", "postmessage", "pyautogui",
-        ]
-        dlg = SettingsDialog(self, self.settings, methods)
+        dlg = SettingsDialog(self, self.settings, input_method_labels())
         self.wait_window(dlg)
         if not dlg.result:
             return
@@ -915,7 +911,9 @@ class MacroApp(tk.Tk):
             self.mode_var.set("image")
             self.win_var.set("Full Monitor")
             self.input_method_var.set(
-                self.settings.get("default_input_method", "sendmessage_activate")
+                input_method_label(
+                    self.settings.get("default_input_method", "sendmessage_activate")
+                )
             )
             self.cooldown_var.set(str(self.settings.get("default_cooldown", 2.0)))
             self.conf_var.set(str(self.settings.get("default_confidence", 0.85)))
@@ -1089,7 +1087,7 @@ class MacroApp(tk.Tk):
             self.name_var.set(m.name)
             self.mode_var.set(m.trigger.mode)
             self.win_var.set(m.trigger.target_window)
-            self.input_method_var.set(m.trigger.input_method)
+            self.input_method_var.set(input_method_label(m.trigger.input_method))
             self.cooldown_var.set(str(m.trigger.cooldown_seconds))
             self.conf_var.set(str(m.trigger.confidence))
             self.whole_screen_var.set(m.trigger.scan_whole_screen)
@@ -1126,7 +1124,7 @@ class MacroApp(tk.Tk):
                     m.trigger.window_size = (int(geo[2]), int(geo[3]))
         else:
             m.trigger.window_size = None
-        m.trigger.input_method = self.input_method_var.get()
+        m.trigger.input_method = input_method_key(self.input_method_var.get())
         m.trigger.scan_whole_screen = bool(self.whole_screen_var.get())
         m.trigger.target_text = self.text_var.get()
         m.trigger.loop_enabled = bool(self.loop_var.get())

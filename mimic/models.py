@@ -9,20 +9,47 @@ from typing import Any, Dict, List, Optional, Tuple
 ACTION_INFO: Dict[str, Tuple[str, str, str]] = {
     "mouse_click": ("Click", "🖱", "action_mouse"),
     "mouse_move": ("Move Cursor", "➤", "action_mouse"),
-    "mouse_down": ("Mouse Down", "🖱", "action_mouse"),
-    "mouse_up": ("Mouse Up", "🖱", "action_mouse"),
+    "mouse_down": ("Hold Mouse Button", "🖱", "action_mouse"),
+    "mouse_up": ("Release Mouse Button", "🖱", "action_mouse"),
     "scroll": ("Scroll Wheel", "🖲", "action_mouse"),
     "key_press": ("Press Key", "⌨", "action_key"),
     "key_write": ("Type Text", "⌨", "action_key"),
     "wait": ("Wait", "⏱", "action_wait"),
     "window_move": ("Move Window", "▣", "action_window"),
     "window_resize": ("Resize Window", "⤢", "action_window"),
-    "window_activate": ("Activate Window", "◱", "action_window"),
+    "window_activate": ("Focus Window", "◱", "action_window"),
     "run_command": ("Run Command", "▶", "action_system"),
     "open_url": ("Open URL", "🌐", "action_system"),
 }
 
 ACTION_TYPES: List[str] = list(ACTION_INFO.keys())
+
+
+#: Friendly labels for the trigger input delivery method.
+INPUT_METHODS: Dict[str, str] = {
+    "sendmessage_activate": "Direct Message (Recommended)",
+    "shift_window_activate": "Focus and Activate Window",
+    "postmessage_child": "Background (Child Controls)",
+    "focus_restore_sendinput": "Foreground (Restore Focus)",
+    "sendinput": "Standard System Input",
+    "postmessage": "Background (Window Only)",
+    "pyautogui": "Compatibility Mode",
+}
+
+
+def input_method_label(method: str) -> str:
+    return INPUT_METHODS.get(method, method)
+
+
+def input_method_key(label: str) -> str:
+    for key, text in INPUT_METHODS.items():
+        if text == label:
+            return key
+    return label
+
+
+def input_method_labels() -> List[str]:
+    return list(INPUT_METHODS.values())
 
 
 def action_label(action_type: str) -> str:
@@ -60,9 +87,9 @@ class Action:
         elif self.type == "mouse_click":
             base = f"Click {p.get('button', 'left')} x{p.get('clicks', 1)} at ({p.get('x')}, {p.get('y')})"
         elif self.type == "mouse_down":
-            base = f"Mouse down ({p.get('button', 'left')}) at ({p.get('x')}, {p.get('y')})"
+            base = f"Hold {p.get('button', 'left')} button at ({p.get('x')}, {p.get('y')})"
         elif self.type == "mouse_up":
-            base = f"Mouse up ({p.get('button', 'left')}) at ({p.get('x')}, {p.get('y')})"
+            base = f"Release {p.get('button', 'left')} button at ({p.get('x')}, {p.get('y')})"
         elif self.type == "scroll":
             px, py = p.get("x"), p.get("y")
             pos = f"({px}, {py})" if px is not None and py is not None else "current cursor"
