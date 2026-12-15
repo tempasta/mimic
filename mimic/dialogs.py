@@ -3,16 +3,18 @@ match preview, health report and window picker."""
 
 import os
 import tkinter as tk
-from tkinter import ttk, messagebox, filedialog
+from tkinter import ttk, filedialog
+
+from .themed_dialogs import messagebox
 from typing import Any, Dict, List, Optional, Tuple
 
 import cv2
 
 from .capture import ScreenCapture
-from .models import Action, Macro
+from .models import ACTION_TYPES, Action, Macro, action_icon, action_label
 from .overlays import PointPicker
 from .paths import profile_asset_dir, rel_path, unique_path
-from .theme import PALETTE, apply_dark_titlebar, style_listbox, style_text
+from .theme import PALETTE, apply_dark_titlebar, center_on_parent, style_listbox, style_text
 
 
 class ActionEditorDialog(tk.Toplevel):
@@ -27,7 +29,7 @@ class ActionEditorDialog(tk.Toplevel):
         super().__init__(parent)
         self.configure(bg=PALETTE["bg"])
         self.title("Edit Macro Action" if existing_action else "Add Macro Action")
-        self.resizable(False, False)
+        self.resizable(True, True)
         self.transient(parent)
         self.grab_set()
         self.result: Optional[Action] = None
@@ -49,14 +51,24 @@ class ActionEditorDialog(tk.Toplevel):
         ttk.Label(self, text="Action Type:").grid(row=0, column=0, sticky="w", padx=8, pady=6)
         initial_type = existing_action.type if existing_action else "mouse_click"
         self.type_var = tk.StringVar(value=initial_type)
+        type_values = list(ACTION_TYPES)
+        if initial_type not in type_values:
+            type_values.insert(0, initial_type)
         type_cb = ttk.Combobox(
             self,
             textvariable=self.type_var,
             state="readonly",
-            values=["mouse_click", "mouse_move", "mouse_down", "mouse_up", "key_press", "key_write", "wait"],
+            values=type_values,
+            width=22,
         )
-        type_cb.grid(row=0, column=1, padx=8, pady=6)
+        type_cb.grid(row=0, column=1, sticky="w", padx=8, pady=6)
         type_cb.bind("<<ComboboxSelected>>", lambda _e: self._refresh_fields())
+
+        self.type_hint_lbl = tk.Label(
+            self, text="", anchor="w", bg=PALETTE["bg"], fg=PALETTE["muted"],
+            font=("Segoe UI", 8, "italic"),
+        )
+        self.type_hint_lbl.grid(row=0, column=2, sticky="w", padx=(0, 10))
 
         self.fields_frame = ttk.Frame(self)
         self.fields_frame.grid(row=1, column=0, columnspan=2, padx=8, pady=4, sticky="ew")
@@ -76,6 +88,15 @@ class ActionEditorDialog(tk.Toplevel):
         ttk.Button(btn_frame, text="Cancel", command=self.destroy).pack(side=tk.LEFT, padx=6)
 
         apply_dark_titlebar(self)
+        self._ui_ready = True
+        self._resize_to_content()
+
+    def _resize_to_content(self):
+        """Shrink/grow the dialog to fit the current fields, then recenter."""
+        self.update_idletasks()
+        self.geometry("")
+        self.update_idletasks()
+        center_on_parent(self)
 
     def _clear_fields(self):
         for w in self.fields_frame.winfo_children():
@@ -124,6 +145,8 @@ class ActionEditorDialog(tk.Toplevel):
     def _refresh_fields(self, populate_existing: bool = False):
         self._clear_fields()
         t = self.type_var.get()
+        if hasattr(self, "type_hint_lbl"):
+            self.type_hint_lbl.config(text=f"{action_icon(t)}  {action_label(t)}")
         p = (
             self.existing_action.params
             if (populate_existing and self.existing_action and self.existing_action.type == t)
@@ -197,6 +220,24 @@ class ActionEditorDialog(tk.Toplevel):
             ).grid(row=1, column=0, columnspan=2, sticky="w", pady=2)
             self._add_entry(2, "Random min (sec):", "random_min", str(p.get("random_min", 0.2)))
             self._add_entry(3, "Random max (sec):", "random_max", str(p.get("random_max", 1.2)))
+        elif t == "scroll":
+            x_val = "" if p.get("x") is None else str(p.get("x"))
+            y_val = "" if p.get("y") is None else str(p.get("y"))
+            self._add_entry(0, "X (blank = current cursor):", "x", x_val)
+            self._add_entry(1, "Y (blank = current cursor):", "y", y_val)
+            self._add_entry(2, "Notches (+ up / - down):", "amount", str(p.get("amount", -3)))
+            self._add_entry(3, "Wait after action (sec):", "wait_after", str(p.get("wait_after", 0)))
+        elif t in ("window_move", "window_resize", "window_activate"):
+            self._add_entry(
+                0, "Window (blank = macro target):", "window", str(p.get("window", "")), width=28
+            )
+            if t == "window_move":
+                self._add_entry(1, "Screen X:", "x", str(p.get("x", 0)))
+                self._add_entry(2, "Screen Y:", "y", str(p.get("y", 0)))
+            elif t == "window_resize":
+                self._add_entry(1, "Width (px):", "width", str(p.get("width", 1280)))
+                self._add_entry(2, "Height (px):", "height", str(p.get("height", 720)))
+            self._add_entry(3, "Wait after action (sec):", "wait_after", str(p.get("wait_after", 0)))
         elif t == "run_command":
             self._add_entry(0, "Command:", "command", str(p.get("command", "")), width=34)
             self._add_combo(
@@ -208,6 +249,12 @@ class ActionEditorDialog(tk.Toplevel):
                 "yes" if str(p.get("show_window", "")).lower() in ("1", "true", "yes") else "no",
             )
             self._add_entry(3, "Wait after action (sec):", "wait_after", str(p.get("wait_after", 0)))
+        elif t == "open_url":
+            self._add_entry(0, "URL:", "url", str(p.get("url", "")), width=34)
+            self._add_entry(1, "Wait after action (sec):", "wait_after", str(p.get("wait_after", 0)))
+
+        if getattr(self, "_ui_ready", False):
+            self._resize_to_content()
 
     def _save(self):
         t = self.type_var.get()
@@ -221,7 +268,7 @@ class ActionEditorDialog(tk.Toplevel):
                 val = ent.get().strip()
                 if k in ("x", "y"):
                     params[k] = int(val) if val != "" else None
-                elif k in ("clicks", "offset_x", "offset_y"):
+                elif k in ("clicks", "offset_x", "offset_y", "width", "height", "amount"):
                     params[k] = int(val) if val != "" else 0
                 elif k in float_keys:
                     params[k] = float(val) if val != "" else 0.0
@@ -333,6 +380,7 @@ class TriggerAdvancedDialog(tk.Toplevel):
         ttk.Button(btns, text="Cancel", command=self.destroy).pack(side=tk.LEFT, padx=6)
 
         apply_dark_titlebar(self)
+        center_on_parent(self)
 
     def _add_image(self):
         paths = filedialog.askopenfilenames(
@@ -427,6 +475,7 @@ class MatchPreviewDialog(tk.Toplevel):
 
         ttk.Button(self, text="Close", command=self.destroy).pack(pady=10)
         apply_dark_titlebar(self)
+        center_on_parent(self)
 
     def _add_image(self, parent, bgr, label: str, col: int):
         try:
@@ -478,6 +527,7 @@ class HealthDialog(tk.Toplevel):
 
         ttk.Button(self, text="Close", command=self.destroy).pack(pady=10)
         apply_dark_titlebar(self)
+        center_on_parent(self, 560, 320)
 
 
 class WindowPickerDialog(tk.Toplevel):
@@ -520,6 +570,7 @@ class WindowPickerDialog(tk.Toplevel):
 
         self._load()
         apply_dark_titlebar(self)
+        center_on_parent(self, 640, 420)
 
     def _load(self):
         self._rows = ScreenCapture.list_windows_detailed()
@@ -609,6 +660,7 @@ class ImportDialog(tk.Toplevel):
         ttk.Button(btns, text="Cancel", command=self.destroy).pack(side=tk.RIGHT, padx=4)
 
         apply_dark_titlebar(self)
+        center_on_parent(self, 640, 360)
 
     def _ok(self):
         value = self.text.get("1.0", tk.END).strip()
@@ -648,6 +700,7 @@ class ExportDialog(tk.Toplevel):
         ttk.Button(btns, text="Close", command=self.destroy).pack(side=tk.RIGHT, padx=4)
 
         apply_dark_titlebar(self)
+        center_on_parent(self, 760, 420)
 
     def _copy(self):
         self.clipboard_clear()
@@ -725,6 +778,7 @@ class SettingsDialog(tk.Toplevel):
         ttk.Button(btns, text="Cancel", command=self.destroy).pack(side=tk.LEFT, padx=6)
 
         apply_dark_titlebar(self)
+        center_on_parent(self)
 
     def _save(self):
         data: Dict[str, Any] = {
