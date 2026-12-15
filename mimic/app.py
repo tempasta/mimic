@@ -45,6 +45,7 @@ from .theme import (
     PALETTE,
     apply_theme,
     apply_dark_titlebar,
+    divider,
     style_listbox,
     style_text,
 )
@@ -164,24 +165,26 @@ class MacroApp(tk.Tk):
         self.profile_cb.bind("<<ComboboxSelected>>", self._on_profile_changed)
 
         pbtns = ttk.Frame(profile_card)
-        pbtns.pack(fill=tk.X, pady=(4, 2))
-        ttk.Button(pbtns, text="New", command=self._new_profile).pack(side=tk.LEFT, expand=True, fill=tk.X, padx=1)
-        ttk.Button(pbtns, text="Rename", command=self._rename_profile).pack(side=tk.LEFT, expand=True, fill=tk.X, padx=1)
-        ttk.Button(pbtns, text="Delete", command=self._delete_profile).pack(side=tk.LEFT, expand=True, fill=tk.X, padx=1)
+        pbtns.pack(fill=tk.X, pady=(6, 2))
+        ttk.Button(pbtns, text="New", command=self._new_profile).pack(side=tk.LEFT, expand=True, fill=tk.X, padx=2)
+        ttk.Button(pbtns, text="Rename", command=self._rename_profile).pack(side=tk.LEFT, expand=True, fill=tk.X, padx=2)
+        ttk.Button(pbtns, text="Delete", command=self._delete_profile).pack(side=tk.LEFT, expand=True, fill=tk.X, padx=2)
+
+        divider(profile_card).pack(fill=tk.X, pady=6)
 
         iobtns = ttk.Frame(profile_card)
-        iobtns.pack(fill=tk.X, pady=(2, 0))
-        ttk.Button(iobtns, text="Export Profile", command=self._export_profile).pack(side=tk.LEFT, expand=True, fill=tk.X, padx=1)
-        ttk.Button(iobtns, text="Export Macro", command=self._export_macro).pack(side=tk.LEFT, expand=True, fill=tk.X, padx=1)
+        iobtns.pack(fill=tk.X, pady=(3, 0))
+        ttk.Button(iobtns, text="Import (Base64)", command=self._import_base64).pack(side=tk.LEFT, expand=True, fill=tk.X, padx=2)
+        ttk.Button(iobtns, text="Import .txt", command=self._import_file).pack(side=tk.LEFT, expand=True, fill=tk.X, padx=2)
 
         iobtns2 = ttk.Frame(profile_card)
-        iobtns2.pack(fill=tk.X, pady=(2, 0))
-        ttk.Button(iobtns2, text="Import (Base64)", command=self._import_base64).pack(side=tk.LEFT, expand=True, fill=tk.X, padx=1)
-        ttk.Button(iobtns2, text="Import .txt", command=self._import_file).pack(side=tk.LEFT, expand=True, fill=tk.X, padx=1)
+        iobtns2.pack(fill=tk.X, pady=(3, 0))
+        ttk.Button(iobtns2, text="Export Profile", command=self._export_profile).pack(side=tk.LEFT, expand=True, fill=tk.X, padx=2)
+        ttk.Button(iobtns2, text="Export Macro", command=self._export_macro).pack(side=tk.LEFT, expand=True, fill=tk.X, padx=2)
 
-        mbtns3 = ttk.Frame(profile_card)
-        mbtns3.pack(fill=tk.X, pady=(2, 0))
-        ttk.Button(mbtns3, text="Clean Unused Images", command=self._cleanup_assets).pack(fill=tk.X, padx=1)
+        ttk.Button(profile_card, text="Clean Unused Images", command=self._cleanup_assets).pack(
+            fill=tk.X, padx=2, pady=(6, 0)
+        )
 
         search_row = ttk.Frame(left)
         search_row.pack(fill=tk.X, pady=(2, 2))
@@ -200,7 +203,7 @@ class MacroApp(tk.Tk):
             columns=("on", "status", "name", "hotkey", "last", "mode"),
             show="headings",
             selectmode="browse",
-            height=13,
+            height=8,
         )
         for col, text, width, anchor in (
             ("on", "On", 32, "center"),
@@ -218,6 +221,10 @@ class MacroApp(tk.Tk):
         self.macro_tree.tag_configure("cooldown", foreground=PALETTE["warning_fg"], background=PALETTE["warning_bg"])
         self.macro_tree.tag_configure("stopped", foreground=PALETTE["muted"])
         self.macro_tree.tag_configure("disabled", foreground="#5b6675")
+
+        tree_scroll = ttk.Scrollbar(tree_frame, orient=tk.VERTICAL, command=self.macro_tree.yview)
+        self.macro_tree.configure(yscrollcommand=tree_scroll.set)
+        tree_scroll.pack(side=tk.RIGHT, fill=tk.Y)
 
         self.macro_tree.pack(side=tk.LEFT, fill=tk.BOTH, expand=True)
         self.macro_tree.bind("<<TreeviewSelect>>", self._on_select_macro)
@@ -238,80 +245,84 @@ class MacroApp(tk.Tk):
         self.toggle_btn = ttk.Button(toggle_card, text="▶ Start Macro", command=self._toggle_selected)
         self.toggle_btn.pack(side=tk.RIGHT, padx=4)
 
-        m_btns = ttk.Frame(left)
-        m_btns.pack(fill=tk.X)
+        cmd_card = ttk.LabelFrame(left, text="Commands", padding=6)
+        cmd_card.pack(fill=tk.X, pady=(6, 0))
+
+        m_btns = ttk.Frame(cmd_card)
+        m_btns.pack(fill=tk.X, pady=(2, 0))
         ttk.Button(m_btns, text="New", command=self._new_macro).pack(side=tk.LEFT, expand=True, fill=tk.X, padx=2)
         ttk.Button(m_btns, text="Duplicate", command=self._duplicate_macro).pack(side=tk.LEFT, expand=True, fill=tk.X, padx=2)
         ttk.Button(m_btns, text="Delete", command=self._delete_macro).pack(side=tk.LEFT, expand=True, fill=tk.X, padx=2)
         ttk.Button(m_btns, text="Save All", command=self._save_macros).pack(side=tk.LEFT, expand=True, fill=tk.X, padx=2)
 
-        extra_btns = ttk.Frame(left)
-        extra_btns.pack(fill=tk.X, pady=(4, 0))
+        extra_btns = ttk.Frame(cmd_card)
+        extra_btns.pack(fill=tk.X, pady=(3, 0))
         ttk.Button(extra_btns, text="Run Once", command=self._run_once_selected).pack(side=tk.LEFT, expand=True, fill=tk.X, padx=2)
         ttk.Button(extra_btns, text="Test Match", command=self._test_match).pack(side=tk.LEFT, expand=True, fill=tk.X, padx=2)
         ttk.Button(extra_btns, text="Health Check", command=self._health_check).pack(side=tk.LEFT, expand=True, fill=tk.X, padx=2)
 
-        viz_btns = ttk.Frame(left)
-        viz_btns.pack(fill=tk.X, pady=(6, 0))
-        self.viz_btn = ttk.Button(viz_btns, text="Show Scan Visualizer Overlay", command=self._toggle_visualizer)
-        self.viz_btn.pack(fill=tk.X, padx=2)
-
-        settings_btns = ttk.Frame(left)
-        settings_btns.pack(fill=tk.X, pady=(4, 0))
-        ttk.Button(settings_btns, text="App Settings", command=self._open_settings).pack(
+        divider(cmd_card).pack(fill=tk.X, pady=6)
+        tools_btns = ttk.Frame(cmd_card)
+        tools_btns.pack(fill=tk.X, pady=(2, 0))
+        self.viz_btn = ttk.Button(tools_btns, text="Show Scan Visualizer Overlay", command=self._toggle_visualizer)
+        self.viz_btn.pack(side=tk.LEFT, expand=True, fill=tk.X, padx=2)
+        ttk.Button(tools_btns, text="App Settings", command=self._open_settings).pack(
             side=tk.LEFT, expand=True, fill=tk.X, padx=2
         )
-        # ttk.Button(settings_btns, text="About", command=self._about).pack(
-        #     side=tk.LEFT, expand=True, fill=tk.X, padx=2
-        # )
 
-        run_btns = ttk.Frame(left)
-        run_btns.pack(fill=tk.X, pady=(6, 0))
-        ttk.Button(run_btns, text="Start All", command=self._start_all).pack(side=tk.LEFT, expand=True, fill=tk.X, padx=(0, 2))
+        divider(cmd_card).pack(fill=tk.X, pady=6)
+        run_btns = ttk.Frame(cmd_card)
+        run_btns.pack(fill=tk.X, pady=(2, 0))
+        ttk.Button(run_btns, text="Start All", command=self._start_all).pack(side=tk.LEFT, expand=True, fill=tk.X, padx=(2, 2))
         ttk.Button(run_btns, text="Stop All", command=self._stop_all).pack(side=tk.LEFT, expand=True, fill=tk.X, padx=2)
-        ttk.Button(run_btns, text="Pause All", command=self._toggle_pause_all).pack(side=tk.LEFT, expand=True, fill=tk.X, padx=(2, 0))
+        ttk.Button(run_btns, text="Pause All", command=self._toggle_pause_all).pack(side=tk.LEFT, expand=True, fill=tk.X, padx=(2, 2))
 
         right = ttk.Frame(self)
         right.pack(side=tk.RIGHT, fill=tk.BOTH, expand=True, padx=8, pady=8)
 
-        trig_box = ttk.LabelFrame(right, text="Macro Configuration", padding=8)
+        trig_box = ttk.LabelFrame(right, text="Macro Configuration", padding=10)
         trig_box.pack(fill=tk.X)
 
-        ttk.Label(trig_box, text="Macro Name:").grid(row=0, column=0, sticky="w")
+        header = ttk.Frame(trig_box)
+        header.pack(fill=tk.X)
+        ttk.Label(header, text="Macro Name:").grid(row=0, column=0, sticky="w")
         self.name_var = tk.StringVar()
-        ttk.Entry(trig_box, textvariable=self.name_var, width=26).grid(row=0, column=1, sticky="w", padx=4)
+        ttk.Entry(header, textvariable=self.name_var, width=28).grid(row=0, column=1, sticky="w", padx=4)
 
-        ttk.Label(trig_box, text="Trigger Type:").grid(row=0, column=2, sticky="w", padx=(10, 0))
+        ttk.Label(header, text="Trigger Type:").grid(row=0, column=2, sticky="w", padx=(14, 0))
         self.mode_var = tk.StringVar(value=trigger_mode_label("image"))
         mode_cb = ttk.Combobox(
-            trig_box, textvariable=self.mode_var,
+            header, textvariable=self.mode_var,
             values=trigger_mode_labels(),
             state="readonly", width=15,
         )
         mode_cb.grid(row=0, column=3, sticky="w", padx=4)
         mode_cb.bind("<<ComboboxSelected>>", lambda _e: self._on_trigger_mode_changed())
 
-        ttk.Label(trig_box, text="Scan Target:").grid(row=1, column=0, sticky="w", pady=4)
+        det_box = ttk.LabelFrame(trig_box, text="Detection", padding=8)
+        det_box.pack(fill=tk.X, pady=(10, 0))
+
+        ttk.Label(det_box, text="Scan Target:").grid(row=0, column=0, sticky="w", pady=3)
         self.win_var = tk.StringVar(value="Full Monitor")
-        self.win_cb = ttk.Combobox(trig_box, textvariable=self.win_var, values=ScreenCapture.list_windows(), width=24)
-        self.win_cb.grid(row=1, column=1, sticky="w", padx=4, pady=4)
-        win_btns = ttk.Frame(trig_box)
-        win_btns.grid(row=1, column=2, sticky="w", padx=4)
+        self.win_cb = ttk.Combobox(det_box, textvariable=self.win_var, values=ScreenCapture.list_windows(), width=24)
+        self.win_cb.grid(row=0, column=1, sticky="w", padx=4, pady=3)
+        win_btns = ttk.Frame(det_box)
+        win_btns.grid(row=0, column=2, sticky="w", padx=4)
         ttk.Button(win_btns, text="Refresh", width=8, command=self._refresh_windows).pack(side=tk.LEFT)
         ttk.Button(win_btns, text="Pick...", width=8, command=self._pick_window).pack(side=tk.LEFT, padx=2)
 
-        ttk.Label(trig_box, text="Input Method:").grid(row=1, column=3, sticky="w")
+        ttk.Label(det_box, text="Input Method:").grid(row=0, column=3, sticky="w", padx=(14, 0))
         self.input_method_var = tk.StringVar(value=input_method_label("sendmessage_activate"))
         input_cb = ttk.Combobox(
-            trig_box,
+            det_box,
             textvariable=self.input_method_var,
             values=input_method_labels(),
             state="readonly", width=24,
         )
-        input_cb.grid(row=1, column=4, sticky="w", padx=4)
+        input_cb.grid(row=0, column=4, sticky="w", padx=4)
 
-        self.dynamic_trig_frame = ttk.Frame(trig_box)
-        self.dynamic_trig_frame.grid(row=2, column=0, columnspan=5, sticky="ew", pady=4)
+        self.dynamic_trig_frame = ttk.Frame(det_box)
+        self.dynamic_trig_frame.grid(row=1, column=0, columnspan=5, sticky="ew", pady=(6, 0))
 
         self.snip_btn = ttk.Button(self.dynamic_trig_frame, text="Select Screen Region & Save Image", command=self._pick_region)
         self.region_lbl = ttk.Label(self.dynamic_trig_frame, text="Region: None | Image: None")
@@ -330,19 +341,24 @@ class MacroApp(tk.Tk):
         self.delay_var = tk.StringVar(value="1.0")
         self.delay_entry = ttk.Entry(self.dynamic_trig_frame, textvariable=self.delay_var, width=10)
 
-        ttk.Label(trig_box, text="Cooldown (s):").grid(row=3, column=0, sticky="w", pady=4)
+        timing_box = ttk.LabelFrame(trig_box, text="Timing", padding=8)
+        timing_box.pack(fill=tk.X, pady=(8, 0))
+
+        ttk.Label(timing_box, text="Cooldown (s):").grid(row=0, column=0, sticky="w", pady=3)
         self.cooldown_var = tk.StringVar(value="2.0")
-        ttk.Entry(trig_box, textvariable=self.cooldown_var, width=10).grid(row=3, column=1, sticky="w", padx=4)
+        ttk.Entry(timing_box, textvariable=self.cooldown_var, width=10).grid(row=0, column=1, sticky="w", padx=4)
 
         self.loop_var = tk.BooleanVar(value=True)
-        ttk.Checkbutton(trig_box, text="Loop Continuously", variable=self.loop_var).grid(row=3, column=2, sticky="w", pady=2)
+        ttk.Checkbutton(timing_box, text="Loop Continuously", variable=self.loop_var).grid(row=0, column=2, sticky="w", padx=(14, 0))
 
-        ttk.Label(trig_box, text="Loop Delay (s):").grid(row=3, column=3, sticky="w")
+        ttk.Label(timing_box, text="Loop Delay (s):").grid(row=0, column=3, sticky="w")
         self.loop_delay_var = tk.StringVar(value="0.5")
-        ttk.Entry(trig_box, textvariable=self.loop_delay_var, width=10).grid(row=3, column=4, sticky="w", padx=4)
+        ttk.Entry(timing_box, textvariable=self.loop_delay_var, width=10).grid(row=0, column=4, sticky="w", padx=4)
 
-        adv_btn = ttk.Button(trig_box, text="Advanced Trigger...", command=self._open_advanced)
-        adv_btn.grid(row=4, column=0, columnspan=2, sticky="w", pady=(4, 0))
+        adv_row = ttk.Frame(trig_box)
+        adv_row.pack(fill=tk.X, pady=(8, 0))
+        adv_btn = ttk.Button(adv_row, text="Advanced Trigger...", command=self._open_advanced)
+        adv_btn.pack(side=tk.RIGHT)
         ToolTip(adv_btn, "Multiple templates, regex, fire-once, hotkey, stop conditions")
 
         self._update_trigger_fields_visibility()

@@ -333,10 +333,24 @@ def apply_theme(root: tk.Tk, name: str = DEFAULT_THEME) -> dict:
             arrowcolor=[("active", p["white"])],
         )
 
-    style.configure("TSeparator", background=p["border"])
+    style.configure(
+        "TSeparator",
+        background=p["border"],
+        lightcolor=p["border"],
+        darkcolor=p["border"],
+        bordercolor=p["border"],
+    )
     style.configure("TScrollbar", background=p["surface2"], troughcolor=p["bg"])
 
     return p
+
+
+def divider(parent, **kwargs):
+    """A 1px horizontal rule that follows the active theme palette."""
+    return tk.Frame(
+        parent, height=1, bg=PALETTE["border"], bd=0,
+        highlightthickness=0, **kwargs,
+    )
 
 
 def apply_dark_theme(root: tk.Tk) -> dict:

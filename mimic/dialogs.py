@@ -30,6 +30,7 @@ from .theme import (
     PALETTE,
     apply_dark_titlebar,
     center_on_parent,
+    divider,
     style_listbox,
     style_text,
     theme_names,
@@ -199,7 +200,7 @@ class ActionEditorDialog(tk.Toplevel):
                 self._add_entry(next_row, "Duration (sec):", "duration", str(p.get("duration", 0.15)))
                 next_row += 1
 
-            sep = ttk.Separator(self.fields_frame, orient=tk.HORIZONTAL)
+            sep = divider(self.fields_frame)
             sep.grid(row=next_row, column=0, columnspan=2, sticky="ew", pady=6)
             next_row += 1
 
