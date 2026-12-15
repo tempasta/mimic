@@ -97,11 +97,15 @@ class _InputDialog(_BaseDialog):
         entry.pack(side=tk.LEFT, fill=tk.X, expand=True, padx=(0, 8))
         entry.select_range(0, tk.END)
         entry.focus_set()
-        ok = self._add_button("OK", True, primary=True)
         self._add_button("Cancel", None)
-        del ok
-        self.bind("<Return>", lambda _e: self._finish(self.var.get() or None))
+        ok = self._add_button("OK", None, primary=True)
+        ok.configure(command=self._submit)
+        self.bind("<Return>", lambda _e: self._submit())
         self.bind("<Escape>", lambda _e: self._finish(None))
+
+    def _submit(self):
+        text = self.var.get()
+        self._finish(text if text.strip() else None)
 
 
 # ------------------------------------------------------------------ public API
