@@ -2,9 +2,12 @@
 
 import copy
 import os
+import re
 import time
 import tkinter as tk
-from tkinter import ttk, messagebox, simpledialog, filedialog
+from tkinter import ttk, filedialog
+
+from .themed_dialogs import messagebox, simpledialog
 from typing import Any, Dict, List, Optional, Tuple
 
 from . import importexport, settings as settings_mod, storage
@@ -21,7 +24,14 @@ from .dialogs import (
 )
 from .hotkeys import HotkeyManager
 from .icon import make_icon
-from .models import Action, Macro, MacroTrigger, Profile, iter_image_paths
+from .models import (
+    Action,
+    Macro,
+    MacroTrigger,
+    Profile,
+    action_color_key,
+    iter_image_paths,
+)
 from .overlays import RegionSelector, ScanVisualizerOverlay
 from .paths import abs_path, profile_asset_dir, rel_path
 from .theme import (
@@ -111,6 +121,7 @@ class MacroApp(tk.Tk):
             lambda: self.macros,
             self.manager.get_state,
             self.manager.cooldown_remaining,
+            self.manager.last_match,
         )
         self.hotkeys = HotkeyManager(lambda spec: self.after(0, lambda: self._handle_hotkey(spec)))
 
@@ -335,12 +346,6 @@ class MacroApp(tk.Tk):
         act_box = ttk.LabelFrame(right, text="Actions", padding=8)
         act_box.pack(fill=tk.BOTH, expand=True, pady=8)
 
-        self.action_listbox = tk.Listbox(act_box, height=8)
-        style_listbox(self.action_listbox, font=("Segoe UI", 9))
-        self.action_listbox.pack(side=tk.LEFT, fill=tk.BOTH, expand=True)
-        self.action_listbox.bind("<Double-1>", lambda _e: self._edit_action())
-        self.action_listbox.bind("<Delete>", lambda _e: self._remove_action())
-
         a_btns = ttk.Frame(act_box)
         a_btns.pack(side=tk.RIGHT, fill=tk.Y, padx=(6, 0))
         ttk.Button(a_btns, text="+ Add Action", command=self._add_action).pack(fill=tk.X, pady=2)
@@ -352,6 +357,15 @@ class MacroApp(tk.Tk):
         ttk.Button(a_btns, text="Copy", command=self._copy_action).pack(fill=tk.X, pady=2)
         ttk.Button(a_btns, text="Paste", command=self._paste_action).pack(fill=tk.X, pady=2)
 
+        list_side = ttk.Frame(act_box)
+        list_side.pack(side=tk.LEFT, fill=tk.BOTH, expand=True)
+        self.action_listbox = tk.Listbox(list_side, height=8)
+        style_listbox(self.action_listbox, font=("Consolas", 9))
+        self.action_listbox.configure(bg=PALETTE["log_bg"], activestyle="none", selectborderwidth=0)
+        self.action_listbox.pack(fill=tk.BOTH, expand=True)
+        self.action_listbox.bind("<Double-1>", lambda _e: self._edit_action())
+        self.action_listbox.bind("<Delete>", lambda _e: self._remove_action())
+
         log_box = ttk.LabelFrame(right, text="Console", padding=6)
         log_box.pack(fill=tk.BOTH, expand=True)
 
@@ -359,21 +373,28 @@ class MacroApp(tk.Tk):
         log_bar.pack(fill=tk.X, pady=(0, 4))
         ttk.Label(log_bar, text="Level:").pack(side=tk.LEFT)
         self.log_level_var = tk.StringVar(value="All")
-        lvl_cb = ttk.Combobox(log_bar, textvariable=self.log_level_var, values=["All", "Info", "Warning", "Error"], state="readonly", width=9)
+        lvl_cb = ttk.Combobox(
+            log_bar, textvariable=self.log_level_var,
+            values=["All", "Info", "Success", "Warning", "Error"], state="readonly", width=9,
+        )
         lvl_cb.pack(side=tk.LEFT, padx=4)
         lvl_cb.bind("<<ComboboxSelected>>", lambda _e: self._render_log())
-        ttk.Label(log_bar, text="Find:").pack(side=tk.LEFT, padx=(8, 0))
+        ttk.Label(log_bar, text="Find:").pack(side=tk.LEFT, padx=(10, 0))
         self.log_search_var = tk.StringVar()
         self.log_search_var.trace_add("write", lambda *_a: self._render_log())
-        ttk.Entry(log_bar, textvariable=self.log_search_var, width=18).pack(side=tk.LEFT, padx=4)
+        ttk.Entry(log_bar, textvariable=self.log_search_var, width=20).pack(side=tk.LEFT, padx=4)
         ttk.Button(log_bar, text="Clear", command=self._clear_log).pack(side=tk.RIGHT, padx=2)
         ttk.Button(log_bar, text="Save Log...", command=self._save_log).pack(side=tk.RIGHT, padx=2)
-
-        self.log_text = tk.Text(log_box, height=6, state=tk.DISABLED)
+        self.log_text = tk.Text(log_box, height=7, state=tk.DISABLED, wrap=tk.WORD)
         style_text(self.log_text, font=("Consolas", 9))
+        self.log_text.configure(bg=PALETTE["log_bg"], padx=8, pady=6, spacing1=1, spacing3=1)
+        self.log_text.tag_configure("time", foreground=PALETTE["muted"])
+        self.log_text.tag_configure("macro", foreground=PALETTE["accent_soft"], font=("Consolas", 9, "bold"))
         self.log_text.tag_configure("error", foreground=PALETTE["danger"])
         self.log_text.tag_configure("warning", foreground=PALETTE["warning"])
+        self.log_text.tag_configure("success", foreground=PALETTE["success"])
         self.log_text.tag_configure("info", foreground=PALETTE["text"])
+        self.log_text.tag_configure("dim", foreground=PALETTE["muted"])
         self.log_text.pack(fill=tk.BOTH, expand=True)
 
     @staticmethod
@@ -533,11 +554,23 @@ class MacroApp(tk.Tk):
             self.macro_tree.selection_set(str(selected_idx))
 
     def _refresh_action_list(self):
-        self.action_listbox.delete(0, tk.END)
+        lb = self.action_listbox
+        lb.delete(0, tk.END)
         if not self.current_macro:
+            lb.insert(tk.END, "  No macro selected")
+            lb.itemconfig(0, foreground=PALETTE["muted"], background=PALETTE["log_bg"])
             return
-        for i, a in enumerate(self.current_macro.actions, start=1):
-            self.action_listbox.insert(tk.END, f"{i}. {a.summary()}")
+        actions = self.current_macro.actions
+        if not actions:
+            lb.insert(tk.END, "  No actions yet. Click “+ Add Action”")
+            lb.itemconfig(0, foreground=PALETTE["muted"], background=PALETTE["log_bg"])
+            return
+        for i, a in enumerate(actions, start=1):
+            label = f" {i:>2}  {a.icon}  {a.label:<16} {a.summary()}"
+            lb.insert(tk.END, label)
+            color = PALETTE.get(action_color_key(a.type), PALETTE["text"])
+            bg = PALETTE["row_alt"] if i % 2 == 0 else PALETTE["log_bg"]
+            lb.itemconfig(i - 1, foreground=color, background=bg)
 
     def _bind_auto_sync(self):
         for var in (
@@ -625,6 +658,8 @@ class MacroApp(tk.Tk):
         self.log("App settings updated.")
 
     # ------------------------------------------------------------- Logging
+    LEVEL_GLYPHS = {"info": "•", "success": "✔", "warning": "❗", "error": "✖"}
+
     @staticmethod
     def _classify(msg: str) -> str:
         low = msg.lower()
@@ -632,6 +667,15 @@ class MacroApp(tk.Tk):
             return "error"
         if any(w in low for w in ("warn", "missing", "not found", "invalid", "skipped", "no template")):
             return "warning"
+        if any(
+            w in low
+            for w in (
+                " saved ", " loaded ", "created ", "imported ", "exported ",
+                "removed ", "updated ", "complete", "started", "resumed ",
+                "stopped", " found", "on (loop", "captured",
+            )
+        ):
+            return "success"
         return "info"
 
     def log(self, msg: str):
@@ -653,9 +697,27 @@ class MacroApp(tk.Tk):
         query = self.log_search_var.get().strip().lower() if hasattr(self, "log_search_var") else ""
         return not query or query in line.lower()
 
+    def _write_log_entry(self, level: str, line: str):
+        """Write one log line with a muted timestamp and a colored body."""
+        match = re.match(r"^\[(\d{2}:\d{2}:\d{2})\]\s?(.*)$", line)
+        self.log_text.insert(tk.END, " ")
+        self.log_text.insert(tk.END, self.LEVEL_GLYPHS.get(level, "•"), level)
+        if not match:
+            self.log_text.insert(tk.END, " " + line + "\n", level)
+            return
+        ts, body = match.groups()
+        self.log_text.insert(tk.END, f" {ts}  ", "time")
+        prefix = re.match(r"^(\[[^\]]+\])\s?(.*)$", body)
+        if prefix:
+            tag, rest = prefix.groups()
+            self.log_text.insert(tk.END, tag + " ", "macro")
+            self.log_text.insert(tk.END, rest + "\n", level)
+        else:
+            self.log_text.insert(tk.END, body + "\n", level)
+
     def _insert_log_line(self, level: str, line: str):
         self.log_text.configure(state=tk.NORMAL)
-        self.log_text.insert(tk.END, line + "\n", level)
+        self._write_log_entry(level, line)
         self.log_text.see(tk.END)
         self.log_text.configure(state=tk.DISABLED)
 
@@ -664,7 +726,7 @@ class MacroApp(tk.Tk):
         self.log_text.delete("1.0", tk.END)
         for level, line in self._log_entries:
             if self._passes_filter(level, line):
-                self.log_text.insert(tk.END, line + "\n", level)
+                self._write_log_entry(level, line)
         self.log_text.see(tk.END)
         self.log_text.configure(state=tk.DISABLED)
 
@@ -864,7 +926,7 @@ class MacroApp(tk.Tk):
             self.loop_delay_var.set(str(self.settings.get("default_loop_delay", 0.5)))
             self.region_lbl.config(text="Region: None | Image: None")
             self._update_trigger_fields_visibility()
-            self.action_listbox.delete(0, tk.END)
+            self._refresh_action_list()
             self._update_selected_indicator()
         finally:
             self._loading_form = False
