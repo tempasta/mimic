@@ -8,6 +8,7 @@ import ctypes
 import os
 import tkinter as tk
 from tkinter import ttk
+from typing import Optional
 
 DARK = {
     "bg": "#11151c",
@@ -30,8 +31,19 @@ DARK = {
     "armed_bg": "#102a43",
     "armed_fg": "#93c5fd",
     "danger": "#f87171",
+    "danger_bg": "#3b1414",
     "tree_bg": "#161b22",
+    "log_bg": "#0b0f14",
     "white": "#ffffff",
+    "accent_soft": "#60a5fa",
+    "cyan": "#22d3ee",
+    "purple": "#c084fc",
+    "action_mouse": "#7dd3fc",
+    "action_key": "#c4b5fd",
+    "action_wait": "#94a3b8",
+    "action_window": "#fcd34d",
+    "action_system": "#6ee7b7",
+    "row_alt": "#141a22",
 }
 
 PALETTE = dict(DARK)
@@ -242,6 +254,41 @@ def style_listbox(widget: tk.Listbox, font=None) -> None:
     )
     if font:
         widget.configure(font=font)
+
+
+def center_on_parent(window: tk.Misc, width: Optional[int] = None, height: Optional[int] = None) -> None:
+    """Place *window* centered over its parent (or the screen as a fallback).
+
+    Call after widgets are created so the requested size is known.
+    """
+    try:
+        window.update_idletasks()
+        if width is None:
+            current = window.winfo_width()
+            width = current if current > 1 else window.winfo_reqwidth()
+        if height is None:
+            current = window.winfo_height()
+            height = current if current > 1 else window.winfo_reqheight()
+        parent = window.master if isinstance(window.master, tk.Misc) else None
+        try:
+            if parent is not None and parent.winfo_exists() and parent.winfo_viewable():
+                px, py = parent.winfo_rootx(), parent.winfo_rooty()
+                pw, ph = parent.winfo_width(), parent.winfo_height()
+            else:
+                px = py = 0
+                pw, ph = window.winfo_screenwidth(), window.winfo_screenheight()
+        except Exception:
+            px = py = 0
+            pw, ph = window.winfo_screenwidth(), window.winfo_screenheight()
+        x = px + max(0, (pw - width) // 2)
+        y = py + max(0, (ph - height) // 2)
+        # Keep the window on screen if the parent sits near an edge.
+        sw, sh = window.winfo_screenwidth(), window.winfo_screenheight()
+        x = max(0, min(x, sw - width))
+        y = max(0, min(y, sh - height))
+        window.geometry(f"{int(width)}x{int(height)}+{int(x)}+{int(y)}")
+    except Exception:
+        pass
 
 
 def apply_dark_titlebar(window: tk.Misc) -> None:
