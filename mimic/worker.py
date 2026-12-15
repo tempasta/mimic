@@ -9,8 +9,10 @@ action delays and single focus per cycle (P8), plus retry/wait action upgrades
 import os
 import random
 import re
+import subprocess
 import threading
 import time
+import webbrowser
 from typing import Any, Dict, List, Optional, Tuple
 
 import cv2
@@ -38,6 +40,13 @@ from .models import Action, Macro, MacroTrigger
 from .paths import abs_path
 
 pyautogui.FAILSAFE = True
+
+#: Actions handled by :meth:`MacroWorker._run_system_action` rather than the
+#: mouse/keyboard input dispatchers.
+SYSTEM_ACTIONS = {"window_move", "window_resize", "window_activate", "run_command", "open_url", "scroll"}
+
+# Match rectangles are shown on the scan visualizer for a short time only.
+MATCH_TTL = 2.5
 
 
 def _resolve_region(
@@ -112,6 +121,8 @@ class MacroWorker:
         self._last_ocr = 0.0
         self._regex_cache: Dict[str, "re.Pattern"] = {}
         self.cooldown_until: float = 0.0
+        self._match_lock = threading.Lock()
+        self._last_match: Optional[Tuple[Tuple[int, int, int, int], float, float]] = None
 
     @property
     def is_enabled(self) -> bool:
@@ -147,6 +158,25 @@ class MacroWorker:
                 return
             self._running_actions = active
         self.on_state_change(self.macro.name, self.get_state_code())
+
+    def _record_match(self, rect: Tuple[int, int, int, int], score: float = 1.0):
+        with self._match_lock:
+            self._last_match = (rect, float(score), time.time())
+
+    def _clear_match(self):
+        with self._match_lock:
+            self._last_match = None
+
+    def last_match(self) -> Optional[Tuple[Tuple[int, int, int, int], float]]:
+        """Return the most recent on-screen match rect and score, if fresh."""
+        with self._match_lock:
+            entry = self._last_match
+        if not entry:
+            return None
+        rect, score, ts = entry
+        if time.time() - ts > MATCH_TTL:
+            return None
+        return rect, score
 
     def start(self, once: bool = False):
         if self.is_enabled:
@@ -218,6 +248,7 @@ class MacroWorker:
 
         if trigger.match_mode == "all":
             if not matches or any(m is None for m, _ in matches):
+                self._clear_match()
                 return None
             match, template = matches[0]
         else:
@@ -226,11 +257,13 @@ class MacroWorker:
                 if match is not None and (best is None or match[2] > best[0][2]):
                     best = (match, template)
             if best is None:
+                self._clear_match()
                 return None
             match, template = best
 
-        x, y, _score = match
+        x, y, score = match
         th, tw = template.shape[:2]
+        self._record_match((base[0] + x, base[1] + y, tw, th), float(score))
         return (base[0] + x + tw // 2, base[1] + y + th // 2)
 
     def _regex(self, pattern: str) -> Optional["re.Pattern"]:
@@ -285,9 +318,17 @@ class MacroWorker:
                 wl = word.lower()
                 hit = target_lower in wl or wl in target_lower
             if hit:
+                left = int(data["left"][i] / scale)
+                top = int(data["top"][i] / scale)
+                width = int(data["width"][i] / scale)
+                height = int(data["height"][i] / scale)
+                self._record_match(
+                    (base[0] + left, base[1] + top, max(1, width), max(1, height)), 1.0
+                )
                 cx = base[0] + int((data["left"][i] + data["width"][i] / 2) / scale)
                 cy = base[1] + int((data["top"][i] + data["height"][i] / 2) / scale)
                 return (cx, cy)
+        self._clear_match()
         return None
 
     def wait_for_trigger(self, trigger: MacroTrigger) -> Optional[Tuple[int, int]]:
@@ -485,6 +526,97 @@ class MacroWorker:
         elif act.type == "key_write":
             pyautogui.write(p.get("text", ""), interval=float(p.get("interval", 0.02)))
 
+    # ----------------------------------------------------- system actions
+    def _resolve_window(self, target_win: str, explicit: str = "") -> Optional[int]:
+        title = (explicit or "").strip()
+        if not title or title.lower() in ("macro target", "target"):
+            title = target_win or ""
+        if HAS_WIN32:
+            if not title or title == "Full Monitor":
+                try:
+                    return win32gui.GetForegroundWindow()
+                except Exception:
+                    return None
+            return ScreenCapture.find_hwnd(title)
+        return None
+
+    def _run_system_action(self, act: Action, target_win: str) -> bool:
+        """Execute window / shell / URL / wheel actions.
+
+        Returns False when the action could not be performed (bad window,
+        missing value, unsupported platform).
+        """
+        p = act.params
+        try:
+            if act.type in ("window_move", "window_resize", "window_activate"):
+                if not HAS_WIN32:
+                    self.log(f"[{self.macro.name}] Window actions require Windows.")
+                    return False
+                hwnd = self._resolve_window(target_win, p.get("window", ""))
+                if not hwnd:
+                    self.log(f"[{self.macro.name}]   Window not found: {p.get('window') or target_win}")
+                    return False
+                if act.type == "window_activate":
+                    win32gui.SetForegroundWindow(hwnd)
+                    return True
+                left, top, right, bot = win32gui.GetWindowRect(hwnd)
+                SWP_NOZORDER, SWP_NOACTIVATE = 0x0004, 0x0010
+                if act.type == "window_move":
+                    x = int(p.get("x", left) or 0)
+                    y = int(p.get("y", top) or 0)
+                    win32gui.SetWindowPos(
+                        hwnd, 0, x, y, 0, 0, 0x0001 | SWP_NOZORDER | SWP_NOACTIVATE
+                    )
+                else:
+                    w = max(1, int(p.get("width", right - left) or 1))
+                    h = max(1, int(p.get("height", bot - top) or 1))
+                    win32gui.SetWindowPos(
+                        hwnd, 0, 0, 0, w, h, 0x0002 | SWP_NOZORDER | SWP_NOACTIVATE
+                    )
+                return True
+
+            if act.type == "scroll":
+                amount = int(p.get("amount", -3) or 0)
+                if p.get("x") is not None and p.get("y") is not None:
+                    pyautogui.moveTo(int(p["x"]), int(p["y"]))
+                pyautogui.scroll(amount)
+                return True
+
+            if act.type == "run_command":
+                command = str(p.get("command", "")).strip()
+                if not command:
+                    self.log(f"[{self.macro.name}]   Empty command, skipping.")
+                    return False
+                show_window = str(p.get("show_window", "")).lower() in ("1", "true", "yes")
+                creationflags = 0 if show_window else getattr(subprocess, "CREATE_NO_WINDOW", 0)
+                if str(p.get("wait", "")).lower() in ("1", "true", "yes"):
+                    subprocess.run(command, shell=True, check=False, creationflags=creationflags)
+                else:
+                    subprocess.Popen(command, shell=True, creationflags=creationflags)
+                return True
+
+            if act.type == "open_url":
+                url = str(p.get("url", "")).strip()
+                if not url:
+                    self.log(f"[{self.macro.name}]   Empty URL, skipping.")
+                    return False
+                if "://" not in url:
+                    url = "https://" + url
+                webbrowser.open(url)
+                return True
+        except Exception as exc:
+            self.log(f"[{self.macro.name}]   System action failed: {exc}")
+            return False
+        return False
+
+    def _apply_action_delay(self, act: Action) -> bool:
+        wait_after = float(act.params.get("wait_after", 0.0) or 0.0)
+        if wait_after > 0:
+            return self._wait_with_stop(wait_after)
+        if self.macro.trigger.action_delay > 0:
+            return self._wait_with_stop(self.macro.trigger.action_delay)
+        return True
+
     def _execute_actions(self, matched_pos: Tuple[int, int], target_win: str, method: str):
         m = self.macro
         hwnd = ScreenCapture.find_hwnd(target_win) if target_win != "Full Monitor" else None
@@ -533,6 +665,13 @@ class MacroWorker:
                     else:
                         secs = float(act.params.get("seconds", 1.0))
                     if not self._wait_with_stop(secs):
+                        break
+                    continue
+
+                if act.type in SYSTEM_ACTIONS:
+                    self.log(f"[{m.name}]   [{idx}/{len(m.actions)}] {act.summary()}")
+                    self._run_system_action(act, target_win)
+                    if not self._apply_action_delay(act):
                         break
                     continue
 
@@ -679,6 +818,11 @@ class MacroRunnerManager:
 
     def last_run_time(self, macro_name: str) -> float:
         return self.last_run.get(macro_name, 0.0)
+
+    def last_match(self, macro_name: str):
+        """Return ``(rect, score)`` for the macro's most recent fresh match."""
+        w = self.workers.get(macro_name)
+        return w.last_match() if w else None
 
     def start(self, macro: Macro):
         self.stop(macro.name)

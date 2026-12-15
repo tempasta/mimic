@@ -197,6 +197,17 @@ class ActionEditorDialog(tk.Toplevel):
             ).grid(row=1, column=0, columnspan=2, sticky="w", pady=2)
             self._add_entry(2, "Random min (sec):", "random_min", str(p.get("random_min", 0.2)))
             self._add_entry(3, "Random max (sec):", "random_max", str(p.get("random_max", 1.2)))
+        elif t == "run_command":
+            self._add_entry(0, "Command:", "command", str(p.get("command", "")), width=34)
+            self._add_combo(
+                1, "Wait for it to finish:", "wait", ["no", "yes"],
+                "yes" if str(p.get("wait", "")).lower() in ("1", "true", "yes") else "no",
+            )
+            self._add_combo(
+                2, "Show a console window:", "show_window", ["no", "yes"],
+                "yes" if str(p.get("show_window", "")).lower() in ("1", "true", "yes") else "no",
+            )
+            self._add_entry(3, "Wait after action (sec):", "wait_after", str(p.get("wait_after", 0)))
 
     def _save(self):
         t = self.type_var.get()
