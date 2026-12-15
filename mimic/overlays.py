@@ -200,11 +200,12 @@ class PointPicker:
 class ScanVisualizerOverlay:
     COLORS = ["#00FF88", "#38BDF8", "#FACC15", "#F472B6", "#A78BFA", "#FB923C"]
 
-    def __init__(self, root: tk.Tk, get_macros_fn, get_state_fn, get_cooldown_fn):
+    def __init__(self, root: tk.Tk, get_macros_fn, get_state_fn, get_cooldown_fn, get_match_fn=None):
         self.root = root
         self.get_macros = get_macros_fn
         self.get_state = get_state_fn
         self.get_cooldown = get_cooldown_fn
+        self.get_match = get_match_fn
         self.win: Optional[tk.Toplevel] = None
         self.canvas: Optional[tk.Canvas] = None
         self.visible = False
@@ -284,20 +285,24 @@ class ScanVisualizerOverlay:
         if trig.mode == "delay":
             return None
 
-        # Whole-screen scans are intentionally not drawn on the overlay.
+        # Whole-screen scans are only drawn once something actually matched,
+        # and then only the matched region (never the whole screen).
         if trig.scan_whole_screen:
-            return None
+            if trig.mode not in ("image", "text"):
+                return None
+            match = self.get_match(m.name) if self.get_match else None
+            if not match:
+                return None
+            rect, score = match
+            detail = f"match {score:.2f}" if trig.mode == "image" else "text match"
+            return (int(rect[0]), int(rect[1]), int(rect[2]), int(rect[3]), detail)
 
         targeted = trig.target_window and trig.target_window != "Full Monitor"
         geo = ScreenCapture.window_client_geometry(trig.target_window) if targeted else None
 
         if trig.region:
             rx, ry, rw, rh = trig.region
-            detail = (
-                f"img({os.path.basename(trig.template_path)})"
-                if trig.mode == "image"
-                else f"text('{trig.target_text}')"
-            )
+            detail = "text" if trig.mode in ("text", "text_absent") else ""
             if targeted:
                 if geo is None:
                     return None
@@ -317,13 +322,13 @@ class ScanVisualizerOverlay:
 
         if targeted:
             if geo is not None:
-                detail = f"Full Window: {trig.mode}"
+                detail = "window scan"
                 return (int(geo[0]), int(geo[1]), int(geo[2]), int(geo[3]), detail)
             if HAS_WIN32:
                 hwnd = ScreenCapture.find_hwnd(trig.target_window)
                 if hwnd:
                     left, top, right, bot = win32gui.GetWindowRect(hwnd)
-                    detail = f"Full Window: {trig.mode}"
+                    detail = "window scan"
                     return (left, top, max(10, right - left), max(10, bot - top), detail)
 
         return None
@@ -375,7 +380,9 @@ class ScanVisualizerOverlay:
 
             self.canvas.create_rectangle(x0, y0, x1, y1, outline=color, width=width, dash=dash)
 
-            label = f"[{status_badge}] {m.name} • {detail}"
+            label = f"[{status_badge}] {m.name}"
+            if detail:
+                label += f" • {detail}"
             lbl_y = max(4, y0 - 20)
             self.canvas.create_rectangle(
                 x0, lbl_y, x0 + len(label) * 7 + 14, lbl_y + 18, fill="#0F172A", outline=color, width=1
