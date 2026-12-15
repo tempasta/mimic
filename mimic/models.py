@@ -52,6 +52,31 @@ def input_method_labels() -> List[str]:
     return list(INPUT_METHODS.values())
 
 
+#: Friendly labels for trigger modes.
+TRIGGER_MODES: Dict[str, str] = {
+    "image": "Image Found",
+    "image_absent": "Image Missing",
+    "text": "Text Found",
+    "text_absent": "Text Missing",
+    "delay": "Timer",
+}
+
+
+def trigger_mode_label(mode: str) -> str:
+    return TRIGGER_MODES.get(mode, mode)
+
+
+def trigger_mode_key(label: str) -> str:
+    for key, text in TRIGGER_MODES.items():
+        if text == label:
+            return key
+    return label
+
+
+def trigger_mode_labels() -> List[str]:
+    return list(TRIGGER_MODES.values())
+
+
 def action_label(action_type: str) -> str:
     info = ACTION_INFO.get(action_type)
     return info[0] if info else action_type

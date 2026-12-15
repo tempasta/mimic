@@ -19,6 +19,9 @@ from .models import (
     action_label,
     input_method_key,
     input_method_label,
+    trigger_mode_key,
+    trigger_mode_label,
+    trigger_mode_labels,
 )
 from .overlays import PointPicker
 from .paths import profile_asset_dir, rel_path, unique_path
@@ -346,10 +349,10 @@ class TriggerAdvancedDialog(tk.Toplevel):
         self._extras: List[str] = list(trig.template_paths)
 
         ttk.Label(self, text="Trigger mode:").grid(row=0, column=0, sticky="w", padx=10, pady=4)
-        self.mode_var = tk.StringVar(value=trig.mode)
+        self.mode_var = tk.StringVar(value=trigger_mode_label(trig.mode))
         ttk.Combobox(
             self, textvariable=self.mode_var, state="readonly", width=22,
-            values=["image", "image_absent", "text", "text_absent", "delay"],
+            values=trigger_mode_labels(),
         ).grid(row=0, column=1, sticky="w", padx=10, pady=4)
 
         ttk.Label(self, text="Match mode (multiple templates):").grid(row=1, column=0, sticky="w", padx=10, pady=4)
@@ -442,7 +445,7 @@ class TriggerAdvancedDialog(tk.Toplevel):
             messagebox.showerror("Invalid Input", "Max cycles, stop minutes and action delay must be numbers.", parent=self)
             return
 
-        trig.mode = self.mode_var.get()
+        trig.mode = trigger_mode_key(self.mode_var.get())
         trig.match_mode = self.match_var.get()
         trig.regex = bool(self.regex_var.get())
         trig.fire_once = bool(self.fire_once_var.get())

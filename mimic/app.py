@@ -34,6 +34,9 @@ from .models import (
     input_method_label,
     input_method_labels,
     iter_image_paths,
+    trigger_mode_key,
+    trigger_mode_label,
+    trigger_mode_labels,
 )
 from .overlays import RegionSelector, ScanVisualizerOverlay
 from .paths import abs_path, profile_asset_dir, rel_path
@@ -279,11 +282,11 @@ class MacroApp(tk.Tk):
         ttk.Entry(trig_box, textvariable=self.name_var, width=26).grid(row=0, column=1, sticky="w", padx=4)
 
         ttk.Label(trig_box, text="Trigger Type:").grid(row=0, column=2, sticky="w", padx=(10, 0))
-        self.mode_var = tk.StringVar(value="image")
+        self.mode_var = tk.StringVar(value=trigger_mode_label("image"))
         mode_cb = ttk.Combobox(
             trig_box, textvariable=self.mode_var,
-            values=["image", "image_absent", "text", "text_absent", "delay"],
-            state="readonly", width=13,
+            values=trigger_mode_labels(),
+            state="readonly", width=15,
         )
         mode_cb.grid(row=0, column=3, sticky="w", padx=4)
         mode_cb.bind("<<ComboboxSelected>>", lambda _e: self._on_trigger_mode_changed())
@@ -465,7 +468,7 @@ class MacroApp(tk.Tk):
                     m.name,
                     m.hotkey or "—",
                     self._fmt_last(last),
-                    m.trigger.mode,
+                    trigger_mode_label(m.trigger.mode),
                 )
                 if self.macro_tree.item(iid, "values") != values:
                     self.macro_tree.item(iid, values=values, tags=(tag,))
@@ -479,9 +482,16 @@ class MacroApp(tk.Tk):
         if not ts:
             return "—"
         try:
-            return time.strftime("%H:%M:%S", time.localtime(ts))
+            delta = max(0.0, time.time() - ts)
         except Exception:
             return "—"
+        if delta < 60:
+            return f"{int(delta)}s"
+        if delta < 3600:
+            return f"{int(delta // 60)}m"
+        if delta < 86400:
+            return f"{int(delta // 3600)}h"
+        return f"{int(delta // 86400)}d"
 
     def _status_for(self, m: Macro, state: str, cd: float) -> Tuple[str, str]:
         if not m.enabled:
@@ -536,7 +546,7 @@ class MacroApp(tk.Tk):
             self.macro_tree.delete(item)
 
         for idx, m in enumerate(self.macros):
-            if query and query not in m.name.lower() and query not in m.trigger.mode.lower():
+            if query and query not in m.name.lower() and query not in trigger_mode_label(m.trigger.mode).lower():
                 continue
             state = self.manager.get_state(m.name)
             cd = self.manager.cooldown_remaining(m.name)
@@ -546,7 +556,7 @@ class MacroApp(tk.Tk):
                 "", tk.END, iid=str(idx),
                 values=(
                     "✓" if m.enabled else "✗", status_txt, m.name,
-                    m.hotkey or "—", self._fmt_last(last), m.trigger.mode,
+                    m.hotkey or "—", self._fmt_last(last), trigger_mode_label(m.trigger.mode),
                 ),
                 tags=(tag,),
             )
@@ -600,7 +610,7 @@ class MacroApp(tk.Tk):
     def _update_trigger_fields_visibility(self):
         for w in self.dynamic_trig_frame.winfo_children():
             w.grid_forget()
-        mode = self.mode_var.get()
+        mode = trigger_mode_key(self.mode_var.get())
         if mode in ("image", "image_absent"):
             self.snip_btn.config(text="Select Screen Region & Save Image")
             self.snip_btn.grid(row=0, column=0, sticky="w", pady=2)
@@ -916,7 +926,7 @@ class MacroApp(tk.Tk):
         self._loading_form = True
         try:
             self.name_var.set("")
-            self.mode_var.set("image")
+            self.mode_var.set(trigger_mode_label("image"))
             self.win_var.set("Full Monitor")
             self.input_method_var.set(
                 input_method_label(
@@ -1093,7 +1103,7 @@ class MacroApp(tk.Tk):
         self._loading_form = True
         try:
             self.name_var.set(m.name)
-            self.mode_var.set(m.trigger.mode)
+            self.mode_var.set(trigger_mode_label(m.trigger.mode))
             self.win_var.set(m.trigger.target_window)
             self.input_method_var.set(input_method_label(m.trigger.input_method))
             self.cooldown_var.set(str(m.trigger.cooldown_seconds))
@@ -1122,7 +1132,7 @@ class MacroApp(tk.Tk):
             self.manager.stop(old_name)
 
         m.name = new_name
-        m.trigger.mode = self.mode_var.get()
+        m.trigger.mode = trigger_mode_key(self.mode_var.get())
         previous_target = m.trigger.target_window
         m.trigger.target_window = self.win_var.get()
         if m.trigger.target_window and m.trigger.target_window != "Full Monitor":
