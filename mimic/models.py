@@ -5,10 +5,53 @@ from dataclasses import dataclass, field, asdict
 from typing import Any, Dict, List, Optional, Tuple
 
 
+#: Action type metadata: ``type -> (friendly label, icon, palette color key)``.
+ACTION_INFO: Dict[str, Tuple[str, str, str]] = {
+    "mouse_click": ("Click", "🖱", "action_mouse"),
+    "mouse_move": ("Move Cursor", "➤", "action_mouse"),
+    "mouse_down": ("Mouse Down", "🖱", "action_mouse"),
+    "mouse_up": ("Mouse Up", "🖱", "action_mouse"),
+    "scroll": ("Scroll Wheel", "🖲", "action_mouse"),
+    "key_press": ("Press Key", "⌨", "action_key"),
+    "key_write": ("Type Text", "⌨", "action_key"),
+    "wait": ("Wait", "⏱", "action_wait"),
+    "window_move": ("Move Window", "▣", "action_window"),
+    "window_resize": ("Resize Window", "⤢", "action_window"),
+    "window_activate": ("Activate Window", "◱", "action_window"),
+    "run_command": ("Run Command", "▶", "action_system"),
+    "open_url": ("Open URL", "🌐", "action_system"),
+}
+
+ACTION_TYPES: List[str] = list(ACTION_INFO.keys())
+
+
+def action_label(action_type: str) -> str:
+    info = ACTION_INFO.get(action_type)
+    return info[0] if info else action_type
+
+
+def action_icon(action_type: str) -> str:
+    info = ACTION_INFO.get(action_type)
+    return info[1] if info else "•"
+
+
+def action_color_key(action_type: str) -> str:
+    info = ACTION_INFO.get(action_type)
+    return info[2] if info else "muted"
+
+
 @dataclass
 class Action:
     type: str
     params: Dict[str, Any] = field(default_factory=dict)
+
+    @property
+    def label(self) -> str:
+        return action_label(self.type)
+
+    @property
+    def icon(self) -> str:
+        return action_icon(self.type)
 
     def summary(self) -> str:
         p = self.params
@@ -20,6 +63,10 @@ class Action:
             base = f"Mouse down ({p.get('button', 'left')}) at ({p.get('x')}, {p.get('y')})"
         elif self.type == "mouse_up":
             base = f"Mouse up ({p.get('button', 'left')}) at ({p.get('x')}, {p.get('y')})"
+        elif self.type == "scroll":
+            px, py = p.get("x"), p.get("y")
+            pos = f"({px}, {py})" if px is not None and py is not None else "current cursor"
+            base = f"Scroll {p.get('amount', -3)} notches at {pos}"
         elif self.type == "key_press":
             base = f"Press key '{p.get('key')}'"
         elif self.type == "key_write":
@@ -30,6 +77,20 @@ class Action:
                 base = f"Wait random {p.get('random_min', 0.1)}-{p.get('random_max', 1.0)}s"
             else:
                 base = f"Wait {p.get('seconds', 1.0)}s"
+        elif self.type == "window_move":
+            base = f"Move window '{p.get('window') or 'macro target'}' to ({p.get('x', 0)}, {p.get('y', 0)})"
+        elif self.type == "window_resize":
+            base = (
+                f"Resize window '{p.get('window') or 'macro target'}' "
+                f"to {p.get('width', 0)}x{p.get('height', 0)}"
+            )
+        elif self.type == "window_activate":
+            base = f"Activate window '{p.get('window') or 'macro target'}'"
+        elif self.type == "run_command":
+            cmd = str(p.get("command", ""))
+            base = f"Run command \"{cmd[:40]}{'...' if len(cmd) > 40 else ''}\""
+        elif self.type == "open_url":
+            base = f"Open URL {p.get('url', '')}"
         else:
             base = f"{self.type}: {p}"
         if p.get("use_macro_image") and self.type in (
