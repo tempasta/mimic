@@ -34,7 +34,30 @@ class RegionSelector:
         save_dir = save_dir or ASSETS_DIR
         os.makedirs(save_dir, exist_ok=True)
 
-        self.parent.withdraw()
+        # A dialog that opened the snip tool usually holds a grab; that grab
+        # would swallow every click on the overlay, so release it first.
+        prev_grab = None
+        try:
+            prev_grab = self.parent.grab_current()
+            if prev_grab is not None:
+                prev_grab.grab_release()
+        except tk.TclError:
+            prev_grab = None
+
+        # Hide the whole app (dialog + main window) so only the desktop shows.
+        hidden = []
+        w = self.parent
+        seen = set()
+        while w is not None and id(w) not in seen:
+            seen.add(id(w))
+            if isinstance(w, (tk.Tk, tk.Toplevel)):
+                hidden.append(w)
+            w = getattr(w, "master", None)
+        for w in hidden:
+            try:
+                w.withdraw()
+            except tk.TclError:
+                pass
         time.sleep(0.15)
 
         full_pil = ImageGrab.grab(all_screens=True)
@@ -49,6 +72,12 @@ class RegionSelector:
 
         canvas = tk.Canvas(win, width=w, height=h, highlightthickness=0, cursor="cross")
         canvas.pack(fill=tk.BOTH, expand=True)
+
+        try:
+            win.grab_set()
+        except tk.TclError:
+            pass
+        win.focus_force()
 
         def on_press(event):
             self.start_x, self.start_y = event.x_root, event.y_root
@@ -86,9 +115,19 @@ class RegionSelector:
         canvas.bind("<B1-Motion>", on_drag)
         canvas.bind("<ButtonRelease-1>", on_release)
         win.bind("<Escape>", on_escape)
+        canvas.bind("<Escape>", on_escape)
 
         win.wait_window()
-        self.parent.deiconify()
+        for w in hidden:
+            try:
+                w.deiconify()
+            except tk.TclError:
+                pass
+        if prev_grab is not None:
+            try:
+                prev_grab.grab_set()
+            except tk.TclError:
+                pass
 
         if self.selected_rect and self.saved_path:
             return self.selected_rect, self.saved_path

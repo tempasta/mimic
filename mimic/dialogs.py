@@ -23,8 +23,8 @@ from .models import (
     trigger_mode_label,
     trigger_mode_labels,
 )
-from .overlays import PointPicker
-from .paths import profile_asset_dir, rel_path, unique_path
+from .overlays import PointPicker, RegionSelector
+from .paths import abs_path, profile_asset_dir, rel_path, unique_path
 from .theme import (
     DEFAULT_THEME,
     PALETTE,
@@ -96,6 +96,7 @@ class ActionEditorDialog(tk.Toplevel):
 
         self.entries: Dict[str, tk.Entry] = {}
         self.combos: Dict[str, ttk.Combobox] = {}
+        self.checks: Dict[str, tk.BooleanVar] = {}
         self._defaults = {"x": str(dx), "y": str(dy)}
         self._use_macro_image_var = tk.BooleanVar(
             value=bool(existing_params.get("use_macro_image") or existing_params.get("scan_image"))
@@ -124,6 +125,7 @@ class ActionEditorDialog(tk.Toplevel):
             w.destroy()
         self.entries.clear()
         self.combos.clear()
+        self.checks.clear()
         self._random_var = None
 
     def _add_entry(self, row: int, label: str, key: str, default: str, width: int = 22):
@@ -140,6 +142,13 @@ class ActionEditorDialog(tk.Toplevel):
         cb.set(default)
         cb.grid(row=row, column=1, padx=6, pady=3, sticky="w")
         self.combos[key] = cb
+        return cb
+
+    def _add_check(self, row: int, label: str, key: str, value: bool):
+        var = tk.BooleanVar(value=value)
+        cb = ttk.Checkbutton(self.fields_frame, text=label, variable=var)
+        cb.grid(row=row, column=0, columnspan=2, sticky="w", pady=3)
+        self.checks[key] = var
         return cb
 
     def _pick_screen_pos(self):
@@ -217,7 +226,10 @@ class ActionEditorDialog(tk.Toplevel):
             )
             next_row += 1
 
-            self._add_entry(next_row, "Confidence (0-1):", "scan_confidence", str(p.get("scan_confidence", 0.85)))
+            self._add_entry(
+                next_row, "Confidence (%):", "scan_confidence",
+                str(round(float(p.get("scan_confidence", 0.85)) * 100)),
+            )
             next_row += 1
             self._add_entry(next_row, "Offset X:", "offset_x", str(p.get("offset_x", 0)))
             next_row += 1
@@ -264,13 +276,13 @@ class ActionEditorDialog(tk.Toplevel):
             self._add_entry(3, "Wait after action (sec):", "wait_after", str(p.get("wait_after", 0)))
         elif t == "run_command":
             self._add_entry(0, "Command:", "command", str(p.get("command", "")), width=34)
-            self._add_combo(
-                1, "Wait for it to finish:", "wait", ["no", "yes"],
-                "yes" if str(p.get("wait", "")).lower() in ("1", "true", "yes") else "no",
+            self._add_check(
+                1, "Wait for it to finish", "wait",
+                str(p.get("wait", "")).lower() in ("1", "true", "yes"),
             )
-            self._add_combo(
-                2, "Show a console window:", "show_window", ["no", "yes"],
-                "yes" if str(p.get("show_window", "")).lower() in ("1", "true", "yes") else "no",
+            self._add_check(
+                2, "Show a console window", "show_window",
+                str(p.get("show_window", "")).lower() in ("1", "true", "yes"),
             )
             self._add_entry(3, "Wait after action (sec):", "wait_after", str(p.get("wait_after", 0)))
         elif t == "open_url":
@@ -294,12 +306,16 @@ class ActionEditorDialog(tk.Toplevel):
                     params[k] = int(val) if val != "" else None
                 elif k in ("clicks", "offset_x", "offset_y", "width", "height", "amount"):
                     params[k] = int(val) if val != "" else 0
+                elif k == "scan_confidence":
+                    params[k] = max(0.0, min(1.0, float(val) / 100.0)) if val != "" else 0.0
                 elif k in float_keys:
                     params[k] = float(val) if val != "" else 0.0
                 else:
                     params[k] = ent.get()
             for k, cb in self.combos.items():
                 params[k] = cb.get()
+            for k, var in self.checks.items():
+                params[k] = "yes" if var.get() else "no"
         except ValueError:
             messagebox.showerror("Invalid Input", "Please enter valid numbers for numeric fields.", parent=self)
             return
@@ -371,40 +387,53 @@ class TriggerAdvancedDialog(tk.Toplevel):
             row=3, column=0, columnspan=2, sticky="w", padx=10, pady=2
         )
 
-        ttk.Label(self, text="Extra template images:").grid(row=4, column=0, columnspan=2, sticky="w", padx=10, pady=(8, 2))
+        ttk.Label(self, text="Extra template images:").grid(row=4, column=0, columnspan=2, sticky="w", padx=10, pady=(10, 2))
         self.tpl_list = tk.Listbox(self, height=4)
         style_listbox(self.tpl_list)
         self.tpl_list.grid(row=5, column=0, columnspan=2, sticky="ew", padx=10)
         for p in self._extras:
             self.tpl_list.insert(tk.END, p)
         tpl_btns = ttk.Frame(self)
-        tpl_btns.grid(row=6, column=0, columnspan=2, sticky="ew", padx=10, pady=4)
+        tpl_btns.grid(row=6, column=0, columnspan=2, sticky="ew", padx=10, pady=(6, 4))
         ttk.Button(tpl_btns, text="Add Image File...", command=self._add_image).pack(side=tk.LEFT, padx=2)
+        ttk.Button(tpl_btns, text="Capture Region...", command=self._capture_region).pack(side=tk.LEFT, padx=2)
         ttk.Button(tpl_btns, text="Remove Selected", command=self._remove_image).pack(side=tk.LEFT, padx=2)
 
-        ttk.Label(self, text="Max cycles (0 = unlimited):").grid(row=7, column=0, sticky="w", padx=10, pady=4)
+        ttk.Label(self, text="Max cycles (0 = unlimited):").grid(row=7, column=0, sticky="w", padx=10, pady=6)
         self.max_cycles_var = tk.StringVar(value=str(trig.max_cycles))
-        ttk.Entry(self, textvariable=self.max_cycles_var, width=12).grid(row=7, column=1, sticky="w", padx=10)
+        ttk.Entry(self, textvariable=self.max_cycles_var, width=12).grid(row=7, column=1, sticky="w", padx=10, pady=6)
 
-        ttk.Label(self, text="Stop after minutes (0 = off):").grid(row=8, column=0, sticky="w", padx=10, pady=4)
+        ttk.Label(self, text="Stop after minutes (0 = off):").grid(row=8, column=0, sticky="w", padx=10, pady=6)
         self.stop_minutes_var = tk.StringVar(value=str(round(trig.stop_after_seconds / 60.0, 2)))
-        ttk.Entry(self, textvariable=self.stop_minutes_var, width=12).grid(row=8, column=1, sticky="w", padx=10)
+        ttk.Entry(self, textvariable=self.stop_minutes_var, width=12).grid(row=8, column=1, sticky="w", padx=10, pady=6)
 
-        ttk.Label(self, text="Delay between actions (sec):").grid(row=9, column=0, sticky="w", padx=10, pady=4)
+        ttk.Label(self, text="Delay between actions (sec):").grid(row=9, column=0, sticky="w", padx=10, pady=6)
         self.action_delay_var = tk.StringVar(value=str(trig.action_delay))
-        ttk.Entry(self, textvariable=self.action_delay_var, width=12).grid(row=9, column=1, sticky="w", padx=10)
+        ttk.Entry(self, textvariable=self.action_delay_var, width=12).grid(row=9, column=1, sticky="w", padx=10, pady=6)
 
-        ttk.Label(self, text="Macro hotkey (e.g. ctrl+shift+f8):").grid(row=10, column=0, sticky="w", padx=10, pady=4)
+        ttk.Label(self, text="Macro hotkey (e.g. ctrl+shift+f8):").grid(row=10, column=0, sticky="w", padx=10, pady=6)
         self.hotkey_var = tk.StringVar(value=macro.hotkey)
-        ttk.Entry(self, textvariable=self.hotkey_var, width=22).grid(row=10, column=1, sticky="w", padx=10)
+        ttk.Entry(self, textvariable=self.hotkey_var, width=22).grid(row=10, column=1, sticky="w", padx=10, pady=6)
 
         btns = ttk.Frame(self)
-        btns.grid(row=11, column=0, columnspan=2, pady=10)
+        btns.grid(row=11, column=0, columnspan=2, pady=(12, 10))
         ttk.Button(btns, text="Apply", command=self._apply).pack(side=tk.LEFT, padx=6)
         ttk.Button(btns, text="Cancel", command=self.destroy).pack(side=tk.LEFT, padx=6)
 
         apply_dark_titlebar(self)
         center_on_parent(self)
+
+    def _capture_region(self):
+        """Snip a screen area and store it as an extra template image."""
+        save_dir = profile_asset_dir(self.profile_name)
+        res = RegionSelector(self).snip(save_prefix="extra", save_dir=abs_path(save_dir))
+        if not res:
+            return
+        _rect, path = res
+        rel = rel_path(path)
+        if rel not in self._extras:
+            self._extras.append(rel)
+            self.tpl_list.insert(tk.END, rel)
 
     def _add_image(self):
         paths = filedialog.askopenfilenames(
@@ -475,7 +504,7 @@ class MatchPreviewDialog(tk.Toplevel):
         status = "MATCH" if found else "NO MATCH"
         color = PALETTE["success"] if found else PALETTE["danger"]
         tk.Label(
-            self, text=f"{status}   confidence {conf:.3f}", fg=color, bg=PALETTE["bg"],
+            self, text=f"{status}   confidence {conf * 100:.0f}%", fg=color, bg=PALETTE["bg"],
             font=("Segoe UI", 12, "bold"),
         ).pack(anchor="w", padx=12, pady=(12, 4))
 
@@ -777,12 +806,15 @@ class SettingsDialog(tk.Toplevel):
         def add_entry(row: int, label: str, key: str, default: Any):
             ttk.Label(frame, text=label).grid(row=row, column=0, sticky="w", pady=3)
             ent = ttk.Entry(frame, width=22)
-            ent.insert(0, str(current.get(key, default)))
+            raw = current.get(key, default)
+            if key == "default_confidence":
+                raw = round(float(raw) * 100)
+            ent.insert(0, str(raw))
             ent.grid(row=row, column=1, sticky="w", padx=6, pady=3)
             self._entries[key] = ent
 
         add_entry(2, "Capture interval (sec):", "capture_interval", 0.12)
-        add_entry(3, "Default confidence (0-1):", "default_confidence", 0.85)
+        add_entry(3, "Default confidence (%):", "default_confidence", 85.0)
         add_entry(4, "Default cooldown (sec):", "default_cooldown", 2.0)
         add_entry(5, "Default loop delay (sec):", "default_loop_delay", 0.5)
         add_entry(6, "Pause hotkey:", "pause_hotkey", "f9")
@@ -825,7 +857,9 @@ class SettingsDialog(tk.Toplevel):
         try:
             for key, ent in self._entries.items():
                 val = ent.get().strip()
-                if key in floats:
+                if key == "default_confidence":
+                    data[key] = max(0.0, min(1.0, float(val) / 100.0))
+                elif key in floats:
                     data[key] = float(val)
                 elif key in ints:
                     data[key] = int(float(val))

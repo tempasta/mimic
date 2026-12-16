@@ -102,7 +102,7 @@ class MacroApp(tk.Tk):
         self._apply_settings(self.settings)
         self.title(f"Mimic v{__version__}")
         self.geometry(self.settings.get("geometry", "1120x760"))
-        self.minsize(940, 620)
+        self.minsize(1200, 950)
 
         self._log_entries: List[Tuple[str, str]] = []
         self._undo_stack: List[dict] = []
@@ -153,7 +153,7 @@ class MacroApp(tk.Tk):
 
     # ------------------------------------------------------------------ UI
     def _build_ui(self):
-        left = ttk.Frame(self, width=390)
+        left = ttk.Frame(self, width=450)
         left.pack(side=tk.LEFT, fill=tk.Y, padx=8, pady=8)
 
         profile_card = ttk.LabelFrame(left, text="Profile", padding=6)
@@ -186,12 +186,12 @@ class MacroApp(tk.Tk):
             fill=tk.X, padx=2, pady=(6, 0)
         )
 
-        search_row = ttk.Frame(left)
-        search_row.pack(fill=tk.X, pady=(2, 2))
-        ttk.Label(search_row, text="Search:").pack(side=tk.LEFT)
-        self.macro_filter_var = tk.StringVar()
-        self.macro_filter_var.trace_add("write", lambda *_a: self._refresh_macro_list())
-        ttk.Entry(search_row, textvariable=self.macro_filter_var).pack(side=tk.LEFT, fill=tk.X, expand=True, padx=4)
+        # search_row = ttk.Frame(left)
+        # search_row.pack(fill=tk.X, pady=(2, 2))
+        # ttk.Label(search_row, text="Search:").pack(side=tk.LEFT)
+        # self.macro_filter_var = tk.StringVar()
+        # self.macro_filter_var.trace_add("write", lambda *_a: self._refresh_macro_list())
+        # ttk.Entry(search_row, textvariable=self.macro_filter_var).pack(side=tk.LEFT, fill=tk.X, expand=True, padx=4)
 
         ttk.Label(left, text="Macros", font=("Segoe UI", 9, "bold")).pack(anchor="w")
 
@@ -299,30 +299,38 @@ class MacroApp(tk.Tk):
         mode_cb.grid(row=0, column=3, sticky="w", padx=4)
         mode_cb.bind("<<ComboboxSelected>>", lambda _e: self._on_trigger_mode_changed())
 
-        det_box = ttk.LabelFrame(trig_box, text="Detection", padding=8)
+        det_box = ttk.LabelFrame(trig_box, text="Detection", padding=10)
         det_box.pack(fill=tk.X, pady=(10, 0))
 
-        ttk.Label(det_box, text="Scan Target:").grid(row=0, column=0, sticky="w", pady=3)
+        ttk.Label(det_box, text="Scan target").grid(row=0, column=0, sticky="w", pady=(0, 6))
         self.win_var = tk.StringVar(value="Full Monitor")
-        self.win_cb = ttk.Combobox(det_box, textvariable=self.win_var, values=ScreenCapture.list_windows(), width=24)
-        self.win_cb.grid(row=0, column=1, sticky="w", padx=4, pady=3)
+        self.win_cb = ttk.Combobox(det_box, textvariable=self.win_var, values=ScreenCapture.list_windows(), width=26)
+        self.win_cb.grid(row=0, column=1, sticky="w", padx=(8, 4), pady=(0, 6))
         win_btns = ttk.Frame(det_box)
-        win_btns.grid(row=0, column=2, sticky="w", padx=4)
-        ttk.Button(win_btns, text="Refresh", width=8, command=self._refresh_windows).pack(side=tk.LEFT)
-        ttk.Button(win_btns, text="Pick...", width=8, command=self._pick_window).pack(side=tk.LEFT, padx=2)
+        win_btns.grid(row=0, column=2, columnspan=2, sticky="w", pady=(0, 6))
+        refresh_btn = ttk.Button(win_btns, text="Refresh", width=8, command=self._refresh_windows)
+        refresh_btn.pack(side=tk.LEFT)
+        pick_btn = ttk.Button(win_btns, text="Pick...", width=8, command=self._pick_window)
+        pick_btn.pack(side=tk.LEFT, padx=4)
+        ToolTip(refresh_btn, "Reload the list of open windows")
+        ToolTip(pick_btn, "Click a window on screen to use it as the scan target")
 
-        ttk.Label(det_box, text="Input Method:").grid(row=0, column=3, sticky="w", padx=(14, 0))
+        ttk.Label(det_box, text="Input method").grid(row=1, column=0, sticky="w", pady=(0, 6))
         self.input_method_var = tk.StringVar(value=input_method_label("sendmessage_activate"))
         input_cb = ttk.Combobox(
             det_box,
             textvariable=self.input_method_var,
             values=input_method_labels(),
-            state="readonly", width=24,
+            state="readonly", width=26,
         )
-        input_cb.grid(row=0, column=4, sticky="w", padx=4)
+        input_cb.grid(row=1, column=1, sticky="w", padx=(8, 4), pady=(0, 6))
+        ToolTip(input_cb, "How mouse/keyboard actions are sent to the target window")
+        ToolTip(self.win_cb, "Window or monitor the macro scans for its trigger")
+
+        divider(det_box).grid(row=2, column=0, columnspan=4, sticky="ew", pady=(0, 6))
 
         self.dynamic_trig_frame = ttk.Frame(det_box)
-        self.dynamic_trig_frame.grid(row=1, column=0, columnspan=5, sticky="ew", pady=(6, 0))
+        self.dynamic_trig_frame.grid(row=3, column=0, columnspan=4, sticky="ew")
 
         self.snip_btn = ttk.Button(self.dynamic_trig_frame, text="Select Screen Region & Save Image", command=self._pick_region)
         self.region_lbl = ttk.Label(self.dynamic_trig_frame, text="Region: None | Image: None")
@@ -331,8 +339,8 @@ class MacroApp(tk.Tk):
         self.whole_screen_cb = ttk.Checkbutton(
             self.dynamic_trig_frame, text="Scan whole screen (ignore saved region)", variable=self.whole_screen_var,
         )
-        self.conf_lbl = ttk.Label(self.dynamic_trig_frame, text="Confidence (0-1):")
-        self.conf_var = tk.StringVar(value="0.85")
+        self.conf_lbl = ttk.Label(self.dynamic_trig_frame, text="Confidence (%):")
+        self.conf_var = tk.StringVar(value="85")
         self.conf_entry = ttk.Entry(self.dynamic_trig_frame, textvariable=self.conf_var, width=10)
         self.text_lbl = ttk.Label(self.dynamic_trig_frame, text="Text to Find:")
         self.text_var = tk.StringVar()
@@ -341,19 +349,32 @@ class MacroApp(tk.Tk):
         self.delay_var = tk.StringVar(value="1.0")
         self.delay_entry = ttk.Entry(self.dynamic_trig_frame, textvariable=self.delay_var, width=10)
 
-        timing_box = ttk.LabelFrame(trig_box, text="Timing", padding=8)
+        ToolTip(self.snip_btn, "Drag to capture a region; the crop becomes the template image")
+        ToolTip(self.clear_region_btn, "Remove the saved region and template image")
+        ToolTip(self.whole_screen_cb, "Ignore the saved region and scan the entire target")
+        ToolTip(self.conf_entry, "Match threshold as a percentage (higher = stricter)")
+        ToolTip(self.text_entry, "Text to look for inside the scan region")
+        ToolTip(self.delay_entry, "Seconds to wait before the macro fires once")
+
+        timing_box = ttk.LabelFrame(trig_box, text="Timing", padding=10)
         timing_box.pack(fill=tk.X, pady=(8, 0))
 
-        ttk.Label(timing_box, text="Cooldown (s):").grid(row=0, column=0, sticky="w", pady=3)
+        ttk.Label(timing_box, text="Cooldown (s)").grid(row=0, column=0, sticky="w", pady=(0, 8))
         self.cooldown_var = tk.StringVar(value="2.0")
-        ttk.Entry(timing_box, textvariable=self.cooldown_var, width=10).grid(row=0, column=1, sticky="w", padx=4)
+        cooldown_entry = ttk.Entry(timing_box, textvariable=self.cooldown_var, width=10)
+        cooldown_entry.grid(row=0, column=1, sticky="w", padx=(8, 0), pady=(0, 8))
+        ToolTip(cooldown_entry, "Minimum time between two successful runs")
+
+        ttk.Label(timing_box, text="Loop delay (s)").grid(row=0, column=2, sticky="w", padx=(24, 0), pady=(0, 8))
+        self.loop_delay_var = tk.StringVar(value="0.5")
+        loop_delay_entry = ttk.Entry(timing_box, textvariable=self.loop_delay_var, width=10)
+        loop_delay_entry.grid(row=0, column=3, sticky="w", padx=(8, 0), pady=(0, 8))
+        ToolTip(loop_delay_entry, "Pause between scan loops of the macro")
 
         self.loop_var = tk.BooleanVar(value=True)
-        ttk.Checkbutton(timing_box, text="Loop Continuously", variable=self.loop_var).grid(row=0, column=2, sticky="w", padx=(14, 0))
-
-        ttk.Label(timing_box, text="Loop Delay (s):").grid(row=0, column=3, sticky="w")
-        self.loop_delay_var = tk.StringVar(value="0.5")
-        ttk.Entry(timing_box, textvariable=self.loop_delay_var, width=10).grid(row=0, column=4, sticky="w", padx=4)
+        loop_cb = ttk.Checkbutton(timing_box, text="Loop continuously", variable=self.loop_var)
+        loop_cb.grid(row=1, column=0, columnspan=4, sticky="w")
+        ToolTip(loop_cb, "Keep re-checking the trigger instead of firing once")
 
         adv_row = ttk.Frame(trig_box)
         adv_row.pack(fill=tk.X, pady=(8, 0))
@@ -368,7 +389,7 @@ class MacroApp(tk.Tk):
 
         a_btns = ttk.Frame(act_box)
         a_btns.pack(side=tk.RIGHT, fill=tk.Y, padx=(6, 0))
-        ttk.Button(a_btns, text="+ Add Action", command=self._add_action).pack(fill=tk.X, pady=2)
+        ttk.Button(a_btns, text="Add Action", command=self._add_action).pack(fill=tk.X, pady=2)
         ttk.Button(a_btns, text="Edit Action", command=self._edit_action).pack(fill=tk.X, pady=2)
         ttk.Button(a_btns, text="Remove", command=self._remove_action).pack(fill=tk.X, pady=2)
         ttk.Button(a_btns, text="Move Up", command=lambda: self._move_action(-1)).pack(fill=tk.X, pady=2)
@@ -633,21 +654,21 @@ class MacroApp(tk.Tk):
             self.clear_region_btn.grid(row=0, column=1, sticky="w", padx=4, pady=2)
             self.whole_screen_cb.grid(row=0, column=2, columnspan=3, sticky="w", padx=8, pady=2)
             self.region_lbl.config(wraplength=620)
-            self.region_lbl.grid(row=1, column=0, columnspan=5, sticky="w", padx=2, pady=(0, 3))
-            self.conf_lbl.grid(row=2, column=0, sticky="w", pady=3)
-            self.conf_entry.grid(row=2, column=1, sticky="w", padx=4, pady=3)
+            self.region_lbl.grid(row=1, column=0, columnspan=5, sticky="w", padx=2, pady=(0, 6))
+            self.conf_lbl.grid(row=2, column=0, sticky="w", pady=(0, 2))
+            self.conf_entry.grid(row=2, column=1, sticky="w", padx=(8, 4), pady=(0, 2))
         elif mode in ("text", "text_absent"):
             self.snip_btn.config(text="Select Scan Region (Optional)")
             self.snip_btn.grid(row=0, column=0, sticky="w", pady=2)
             self.clear_region_btn.grid(row=0, column=1, sticky="w", padx=4, pady=2)
             self.whole_screen_cb.grid(row=0, column=2, columnspan=3, sticky="w", padx=8, pady=2)
             self.region_lbl.config(wraplength=620)
-            self.region_lbl.grid(row=1, column=0, columnspan=5, sticky="w", padx=2, pady=(0, 3))
-            self.text_lbl.grid(row=2, column=0, sticky="w", pady=3)
-            self.text_entry.grid(row=2, column=1, columnspan=3, sticky="w", padx=4, pady=3)
+            self.region_lbl.grid(row=1, column=0, columnspan=5, sticky="w", padx=2, pady=(0, 6))
+            self.text_lbl.grid(row=2, column=0, sticky="w", pady=(0, 2))
+            self.text_entry.grid(row=2, column=1, columnspan=3, sticky="w", padx=8, pady=(0, 2))
         elif mode == "delay":
-            self.delay_lbl.grid(row=0, column=0, sticky="w", pady=3)
-            self.delay_entry.grid(row=0, column=1, sticky="w", padx=4, pady=3)
+            self.delay_lbl.grid(row=0, column=0, sticky="w", pady=2)
+            self.delay_entry.grid(row=0, column=1, sticky="w", padx=8, pady=2)
 
     def _toggle_visualizer(self):
         active = self.visualizer.toggle()
@@ -950,7 +971,7 @@ class MacroApp(tk.Tk):
                 )
             )
             self.cooldown_var.set(str(self.settings.get("default_cooldown", 2.0)))
-            self.conf_var.set(str(self.settings.get("default_confidence", 0.85)))
+            self.conf_var.set(str(round(float(self.settings.get("default_confidence", 0.85)) * 100)))
             self.whole_screen_var.set(False)
             self.text_var.set("")
             self.delay_var.set("1.0")
@@ -1123,7 +1144,7 @@ class MacroApp(tk.Tk):
             self.win_var.set(m.trigger.target_window)
             self.input_method_var.set(input_method_label(m.trigger.input_method))
             self.cooldown_var.set(str(m.trigger.cooldown_seconds))
-            self.conf_var.set(str(m.trigger.confidence))
+            self.conf_var.set(str(round(m.trigger.confidence * 100)))
             self.whole_screen_var.set(m.trigger.scan_whole_screen)
             self.text_var.set(m.trigger.target_text)
             self.delay_var.set(str(m.trigger.delay_seconds))
@@ -1167,7 +1188,7 @@ class MacroApp(tk.Tk):
             if self.cooldown_var.get().strip():
                 m.trigger.cooldown_seconds = float(self.cooldown_var.get())
             if self.conf_var.get().strip():
-                m.trigger.confidence = float(self.conf_var.get())
+                m.trigger.confidence = max(0.0, min(1.0, float(self.conf_var.get()) / 100.0))
             if self.delay_var.get().strip():
                 m.trigger.delay_seconds = float(self.delay_var.get())
             if self.loop_delay_var.get().strip():
