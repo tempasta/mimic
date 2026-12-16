@@ -332,28 +332,31 @@ class MacroApp(tk.Tk):
         self.dynamic_trig_frame = ttk.Frame(det_box)
         self.dynamic_trig_frame.grid(row=3, column=0, columnspan=4, sticky="ew")
 
-        self.snip_btn = ttk.Button(self.dynamic_trig_frame, text="Select Screen Region & Save Image", command=self._pick_region)
-        self.region_lbl = ttk.Label(self.dynamic_trig_frame, text="Region: None | Image: None")
-        self.clear_region_btn = ttk.Button(self.dynamic_trig_frame, text="Clear Region", command=self._clear_region)
+        # Left column holds the controls; the preview sits to their right so
+        # the section stays short instead of stacking everything vertically.
+        self.controls_col = ttk.Frame(self.dynamic_trig_frame)
+        self.controls_col.grid(row=0, column=0, sticky="nw")
+
+        self.snip_btn = ttk.Button(self.controls_col, text="Select Screen Region & Save Image", command=self._pick_region)
+        self.clear_region_btn = ttk.Button(self.controls_col, text="Clear Region", command=self._clear_region)
         self.whole_screen_var = tk.BooleanVar(value=False)
         self.whole_screen_cb = ttk.Checkbutton(
-            self.dynamic_trig_frame, text="Scan whole screen (ignore saved region)", variable=self.whole_screen_var,
+            self.controls_col, text="Scan whole screen (ignore saved region)", variable=self.whole_screen_var,
         )
 
-        # Label+entry pairs live in their own frames so a wide neighbour (the
-        # snip button / region label) can never push them apart.
-        self.conf_row = ttk.Frame(self.dynamic_trig_frame)
+        # Label+entry pairs live in their own frames so they stay adjacent.
+        self.conf_row = ttk.Frame(self.controls_col)
         self.conf_lbl = ttk.Label(self.conf_row, text="Confidence")
         self.conf_var = tk.StringVar(value="85")
         self.conf_entry = ttk.Entry(self.conf_row, textvariable=self.conf_var, width=8)
         self.conf_pct = ttk.Label(self.conf_row, text="%")
 
-        self.text_row = ttk.Frame(self.dynamic_trig_frame)
+        self.text_row = ttk.Frame(self.controls_col)
         self.text_lbl = ttk.Label(self.text_row, text="Text to find")
         self.text_var = tk.StringVar()
         self.text_entry = ttk.Entry(self.text_row, textvariable=self.text_var, width=26)
 
-        self.delay_row = ttk.Frame(self.dynamic_trig_frame)
+        self.delay_row = ttk.Frame(self.controls_col)
         self.delay_lbl = ttk.Label(self.delay_row, text="Preset delay")
         self.delay_var = tk.StringVar(value="1.0")
         self.delay_entry = ttk.Entry(self.delay_row, textvariable=self.delay_var, width=8)
@@ -370,7 +373,8 @@ class MacroApp(tk.Tk):
                 suffix.pack(side=tk.LEFT, padx=(4, 0))
 
         self.preview_frame = ttk.LabelFrame(self.dynamic_trig_frame, text="Template preview", padding=6)
-        self.preview_lbl = tk.Label(self.preview_frame, bg=PALETTE["input_bg"], fg=PALETTE["muted"], width=32, height=6)
+        self.preview_frame.grid(row=0, column=1, sticky="ne", padx=(16, 0))
+        self.preview_lbl = tk.Label(self.preview_frame, bg=PALETTE["input_bg"], fg=PALETTE["muted"], width=28, height=5)
         self.preview_lbl.pack(side=tk.LEFT)
         self.preview_info = ttk.Label(self.preview_frame, text="No image saved", justify="left")
         self.preview_info.pack(side=tk.LEFT, padx=(10, 2), anchor="n")
@@ -672,31 +676,27 @@ class MacroApp(tk.Tk):
             self._sync_form_to_macro(silent=True)
 
     def _update_trigger_fields_visibility(self):
-        for w in self.dynamic_trig_frame.winfo_children():
-            w.grid_forget()
+        for w in self.controls_col.winfo_children():
+            w.pack_forget()
         mode = trigger_mode_key(self.mode_var.get())
         if mode in ("image", "image_absent"):
             self.snip_btn.config(text="Select Screen Region & Save Image")
-            self.snip_btn.grid(row=0, column=0, sticky="w", pady=2)
-            self.clear_region_btn.grid(row=0, column=1, sticky="w", padx=4, pady=2)
-            self.whole_screen_cb.grid(row=0, column=2, columnspan=3, sticky="w", padx=8, pady=2)
-            self.region_lbl.config(wraplength=620)
-            self.region_lbl.grid(row=1, column=0, columnspan=5, sticky="w", padx=2, pady=(0, 6))
-            self.conf_row.grid(row=2, column=0, columnspan=5, sticky="w", pady=(0, 6))
-            self.preview_frame.grid(row=3, column=0, columnspan=5, sticky="w", pady=(0, 2))
+            self.snip_btn.pack(anchor="w", pady=(0, 4))
+            self.clear_region_btn.pack(anchor="w", pady=(0, 6))
+            self.whole_screen_cb.pack(anchor="w", pady=(0, 8))
+            self.conf_row.pack(anchor="w", pady=(0, 2))
+            self.preview_frame.grid(row=0, column=1, sticky="ne", padx=(16, 0))
             self._refresh_preview()
         elif mode in ("text", "text_absent"):
             self.preview_frame.grid_forget()
             self.snip_btn.config(text="Select Scan Region (Optional)")
-            self.snip_btn.grid(row=0, column=0, sticky="w", pady=2)
-            self.clear_region_btn.grid(row=0, column=1, sticky="w", padx=4, pady=2)
-            self.whole_screen_cb.grid(row=0, column=2, columnspan=3, sticky="w", padx=8, pady=2)
-            self.region_lbl.config(wraplength=620)
-            self.region_lbl.grid(row=1, column=0, columnspan=5, sticky="w", padx=2, pady=(0, 6))
-            self.text_row.grid(row=2, column=0, columnspan=5, sticky="w", pady=(0, 2))
+            self.snip_btn.pack(anchor="w", pady=(0, 4))
+            self.clear_region_btn.pack(anchor="w", pady=(0, 6))
+            self.whole_screen_cb.pack(anchor="w", pady=(0, 8))
+            self.text_row.pack(anchor="w", pady=(0, 2))
         elif mode == "delay":
             self.preview_frame.grid_forget()
-            self.delay_row.grid(row=0, column=0, columnspan=5, sticky="w", pady=(0, 2))
+            self.delay_row.pack(anchor="w", pady=(0, 2))
 
     def _toggle_visualizer(self):
         active = self.visualizer.toggle()
@@ -1005,7 +1005,6 @@ class MacroApp(tk.Tk):
             self.delay_var.set("1.0")
             self.loop_var.set(True)
             self.loop_delay_var.set(str(self.settings.get("default_loop_delay", 0.5)))
-            self.region_lbl.config(text="Region: None | Image: None")
             self._refresh_preview(macro=None)
             self._update_trigger_fields_visibility()
             self._refresh_action_list()
@@ -1173,7 +1172,7 @@ class MacroApp(tk.Tk):
         if macro is not None:
             path = macro.trigger.template_path or ""
         if not path:
-            self.preview_lbl.config(image="", text="No image", width=32, height=6)
+            self.preview_lbl.config(image="", text="No image", width=28, height=5)
             self._preview_photo = None
             self.preview_info.config(text=info)
             return
@@ -1187,7 +1186,7 @@ class MacroApp(tk.Tk):
             h, w = img.shape[:2]
             rgb = cv2.cvtColor(img, cv2.COLOR_BGR2RGB)
             pil = Image.fromarray(rgb)
-            max_w, max_h = 200, 120
+            max_w, max_h = 176, 88
             ratio = min(1.0, max_w / float(w), max_h / float(h))
             if ratio < 1.0:
                 pil = pil.resize((max(1, int(w * ratio)), max(1, int(h * ratio))), Image.LANCZOS)
@@ -1196,7 +1195,7 @@ class MacroApp(tk.Tk):
             self.preview_info.config(text=f"{os.path.basename(path)}\n{w}x{h}px")
         except Exception:
             self._preview_photo = None
-            self.preview_lbl.config(image="", text="Preview unavailable", width=32, height=6)
+            self.preview_lbl.config(image="", text="Preview unavailable", width=28, height=5)
             self.preview_info.config(text=info)
 
     def _load_macro_to_form(self, m: Macro):
@@ -1213,9 +1212,6 @@ class MacroApp(tk.Tk):
             self.delay_var.set(str(m.trigger.delay_seconds))
             self.loop_var.set(m.trigger.loop_enabled)
             self.loop_delay_var.set(str(m.trigger.loop_delay))
-            reg_str = str(m.trigger.region) if m.trigger.region else "None"
-            img_str = self._short_name(m.trigger.template_path)
-            self.region_lbl.config(text=f"Region: {reg_str} | Image: {img_str}")
             self._refresh_preview(macro=m)
             self._update_trigger_fields_visibility()
             self._refresh_action_list()
