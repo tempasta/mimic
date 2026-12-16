@@ -103,7 +103,7 @@ class MacroApp(tk.Tk):
         self._apply_settings(self.settings)
         self.title(f"Mimic v{__version__}")
         self.geometry(self.settings.get("geometry", "1120x760"))
-        self.minsize(1200, 950)
+        self.minsize(1100, 780)
 
         self._log_entries: List[Tuple[str, str]] = []
         self._undo_stack: List[dict] = []
@@ -300,15 +300,15 @@ class MacroApp(tk.Tk):
         mode_cb.grid(row=0, column=3, sticky="w", padx=4)
         mode_cb.bind("<<ComboboxSelected>>", lambda _e: self._on_trigger_mode_changed())
 
-        det_box = ttk.LabelFrame(trig_box, text="Detection", padding=10)
-        det_box.pack(fill=tk.X, pady=(10, 0))
+        det_box = ttk.LabelFrame(trig_box, text="Detection", padding=8)
+        det_box.pack(fill=tk.X, pady=(8, 0))
 
-        ttk.Label(det_box, text="Scan target").grid(row=0, column=0, sticky="w", pady=(0, 6))
+        ttk.Label(det_box, text="Scan target").grid(row=0, column=0, sticky="w", pady=(0, 4))
         self.win_var = tk.StringVar(value="Full Monitor")
         self.win_cb = ttk.Combobox(det_box, textvariable=self.win_var, values=ScreenCapture.list_windows(), width=26)
-        self.win_cb.grid(row=0, column=1, sticky="w", padx=(8, 4), pady=(0, 6))
+        self.win_cb.grid(row=0, column=1, sticky="w", padx=(8, 4), pady=(0, 4))
         win_btns = ttk.Frame(det_box)
-        win_btns.grid(row=0, column=2, columnspan=2, sticky="w", pady=(0, 6))
+        win_btns.grid(row=0, column=2, columnspan=2, sticky="w", pady=(0, 4))
         refresh_btn = ttk.Button(win_btns, text=button_text("↻", "Refresh"), width=10, command=self._refresh_windows)
         refresh_btn.pack(side=tk.LEFT)
         pick_btn = ttk.Button(win_btns, text=button_text("⌖", "Pick..."), width=10, command=self._pick_window)
@@ -316,7 +316,7 @@ class MacroApp(tk.Tk):
         ToolTip(refresh_btn, "Reload the list of open windows")
         ToolTip(pick_btn, "Click a window on screen to use it as the scan target")
 
-        ttk.Label(det_box, text="Input method").grid(row=1, column=0, sticky="w", pady=(0, 6))
+        ttk.Label(det_box, text="Input method").grid(row=1, column=0, sticky="w", pady=(0, 4))
         self.input_method_var = tk.StringVar(value=input_method_label("sendmessage_activate"))
         input_cb = ttk.Combobox(
             det_box,
@@ -324,11 +324,11 @@ class MacroApp(tk.Tk):
             values=input_method_labels(),
             state="readonly", width=26,
         )
-        input_cb.grid(row=1, column=1, sticky="w", padx=(8, 4), pady=(0, 6))
+        input_cb.grid(row=1, column=1, sticky="w", padx=(8, 4), pady=(0, 4))
         ToolTip(input_cb, "How mouse/keyboard actions are sent to the target window")
         ToolTip(self.win_cb, "Window or monitor the macro scans for its trigger")
 
-        divider(det_box).grid(row=2, column=0, columnspan=4, sticky="ew", pady=(0, 6))
+        divider(det_box).grid(row=2, column=0, columnspan=4, sticky="ew", pady=(0, 4))
 
         self.dynamic_trig_frame = ttk.Frame(det_box)
         self.dynamic_trig_frame.grid(row=3, column=0, columnspan=4, sticky="ew")
@@ -338,11 +338,12 @@ class MacroApp(tk.Tk):
         self.controls_col = ttk.Frame(self.dynamic_trig_frame)
         self.controls_col.grid(row=0, column=0, sticky="nw")
 
-        self.snip_btn = ttk.Button(self.controls_col, text=button_text("⬚", "Select Screen Region & Save Image"), command=self._pick_region)
-        self.clear_region_btn = ttk.Button(self.controls_col, text=button_text("⌫", "Clear Region"), command=self._clear_region)
+        self.region_row = ttk.Frame(self.controls_col)
+        self.snip_btn = ttk.Button(self.region_row, text=button_text("⬚", "Save Region"), command=self._pick_region)
+        self.clear_region_btn = ttk.Button(self.region_row, text=button_text("⌫", "Clear"), command=self._clear_region)
         self.whole_screen_var = tk.BooleanVar(value=False)
         self.whole_screen_cb = ttk.Checkbutton(
-            self.controls_col, text="Scan whole screen (ignore saved region)", variable=self.whole_screen_var,
+            self.region_row, text="Whole screen", variable=self.whole_screen_var,
         )
 
         # Label+entry pairs live in their own frames so they stay adjacent.
@@ -373,12 +374,12 @@ class MacroApp(tk.Tk):
             if suffix is not None:
                 suffix.pack(side=tk.LEFT, padx=(4, 0))
 
-        self.preview_frame = ttk.LabelFrame(self.dynamic_trig_frame, text="Template preview", padding=6)
+        self.preview_frame = ttk.LabelFrame(self.dynamic_trig_frame, text="Template", padding=4)
         self.preview_frame.grid(row=0, column=1, sticky="ne", padx=(16, 0))
-        self.preview_lbl = tk.Label(self.preview_frame, bg=PALETTE["input_bg"], fg=PALETTE["muted"], width=28, height=5)
+        self.preview_lbl = tk.Label(self.preview_frame, bg=PALETTE["input_bg"], fg=PALETTE["muted"], width=24, height=3)
         self.preview_lbl.pack(side=tk.LEFT)
         self.preview_info = ttk.Label(self.preview_frame, text="No image saved", justify="left")
-        self.preview_info.pack(side=tk.LEFT, padx=(10, 2), anchor="n")
+        self.preview_info.pack(side=tk.LEFT, padx=(8, 2), anchor="n")
         self._preview_photo = None
 
         ToolTip(self.snip_btn, "Drag to capture a region; the crop becomes the template image")
@@ -417,22 +418,23 @@ class MacroApp(tk.Tk):
         self._update_trigger_fields_visibility()
 
         act_box = ttk.LabelFrame(right, text="Actions", padding=8)
-        act_box.pack(fill=tk.BOTH, expand=True, pady=8)
+        act_box.pack(fill=tk.BOTH, expand=True, pady=(8, 6))
 
         a_btns = ttk.Frame(act_box)
-        a_btns.pack(side=tk.RIGHT, fill=tk.Y, padx=(6, 0))
-        ttk.Button(a_btns, text=button_text("＋", "Add Action"), command=self._add_action).pack(fill=tk.X, pady=2)
-        ttk.Button(a_btns, text=button_text("✎", "Edit Action"), command=self._edit_action).pack(fill=tk.X, pady=2)
-        ttk.Button(a_btns, text=button_text("✕", "Remove"), command=self._remove_action).pack(fill=tk.X, pady=2)
-        ttk.Button(a_btns, text=button_text("▲", "Move Up"), command=lambda: self._move_action(-1)).pack(fill=tk.X, pady=2)
-        ttk.Button(a_btns, text=button_text("▼", "Move Down"), command=lambda: self._move_action(1)).pack(fill=tk.X, pady=2)
-        ttk.Button(a_btns, text=button_text("⧉", "Duplicate"), command=self._duplicate_action).pack(fill=tk.X, pady=2)
-        ttk.Button(a_btns, text=button_text("⎘", "Copy"), command=self._copy_action).pack(fill=tk.X, pady=2)
-        ttk.Button(a_btns, text=button_text("⎗", "Paste"), command=self._paste_action).pack(fill=tk.X, pady=2)
+        a_btns.pack(fill=tk.X, pady=(0, 4))
+        for label, cmd in (
+            ("＋ Add", self._add_action),
+            ("✎ Edit", self._edit_action),
+            ("✕ Remove", self._remove_action),
+            ("▲ Up", lambda: self._move_action(-1)),
+            ("▼ Down", lambda: self._move_action(1)),
+            ("⧉ Dup", self._duplicate_action),
+            ("⎘ Copy", self._copy_action),
+            ("⎗ Paste", self._paste_action),
+        ):
+            ttk.Button(a_btns, text=label, command=cmd).pack(side=tk.LEFT, expand=True, fill=tk.X, padx=1)
 
-        list_side = ttk.Frame(act_box)
-        list_side.pack(side=tk.LEFT, fill=tk.BOTH, expand=True)
-        self.action_listbox = tk.Listbox(list_side, height=8)
+        self.action_listbox = tk.Listbox(act_box, height=4)
         style_listbox(self.action_listbox, font=("Consolas", 9))
         self.action_listbox.configure(bg=PALETTE["log_bg"], activestyle="none", selectborderwidth=0)
         self.action_listbox.pack(fill=tk.BOTH, expand=True)
@@ -458,7 +460,7 @@ class MacroApp(tk.Tk):
         ttk.Entry(log_bar, textvariable=self.log_search_var, width=20).pack(side=tk.LEFT, padx=4)
         ttk.Button(log_bar, text=button_text("⌫", "Clear"), command=self._clear_log).pack(side=tk.RIGHT, padx=2)
         ttk.Button(log_bar, text=button_text("⤓", "Save Log..."), command=self._save_log).pack(side=tk.RIGHT, padx=2)
-        self.log_text = tk.Text(log_box, height=7, state=tk.DISABLED, wrap=tk.WORD)
+        self.log_text = tk.Text(log_box, height=6, state=tk.DISABLED, wrap=tk.WORD)
         style_text(self.log_text, font=("Consolas", 9))
         self.log_text.configure(bg=PALETTE["log_bg"], padx=8, pady=6, spacing1=1, spacing3=1)
         self.log_text.tag_configure("time", foreground=PALETTE["muted"])
@@ -681,19 +683,21 @@ class MacroApp(tk.Tk):
             w.pack_forget()
         mode = trigger_mode_key(self.mode_var.get())
         if mode in ("image", "image_absent"):
-            self.snip_btn.config(text=button_text("⬚", "Select Screen Region & Save Image"))
-            self.snip_btn.pack(anchor="w", pady=(0, 4))
-            self.clear_region_btn.pack(anchor="w", pady=(0, 6))
-            self.whole_screen_cb.pack(anchor="w", pady=(0, 8))
+            self.snip_btn.config(text=button_text("⬚", "Save Region"))
+            self.snip_btn.pack(side=tk.LEFT)
+            self.clear_region_btn.pack(side=tk.LEFT, padx=4)
+            self.whole_screen_cb.pack(side=tk.LEFT, padx=8)
+            self.region_row.pack(anchor="w", pady=(0, 4))
             self.conf_row.pack(anchor="w", pady=(0, 2))
             self.preview_frame.grid(row=0, column=1, sticky="ne", padx=(16, 0))
             self._refresh_preview()
         elif mode in ("text", "text_absent"):
             self.preview_frame.grid_forget()
-            self.snip_btn.config(text=button_text("⬚", "Select Scan Region (Optional)"))
-            self.snip_btn.pack(anchor="w", pady=(0, 4))
-            self.clear_region_btn.pack(anchor="w", pady=(0, 6))
-            self.whole_screen_cb.pack(anchor="w", pady=(0, 8))
+            self.snip_btn.config(text=button_text("⬚", "Scan Region"))
+            self.snip_btn.pack(side=tk.LEFT)
+            self.clear_region_btn.pack(side=tk.LEFT, padx=4)
+            self.whole_screen_cb.pack(side=tk.LEFT, padx=8)
+            self.region_row.pack(anchor="w", pady=(0, 4))
             self.text_row.pack(anchor="w", pady=(0, 2))
         elif mode == "delay":
             self.preview_frame.grid_forget()
