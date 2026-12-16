@@ -339,15 +339,42 @@ class MacroApp(tk.Tk):
         self.whole_screen_cb = ttk.Checkbutton(
             self.dynamic_trig_frame, text="Scan whole screen (ignore saved region)", variable=self.whole_screen_var,
         )
-        self.conf_lbl = ttk.Label(self.dynamic_trig_frame, text="Confidence (%):")
+
+        # Label+entry pairs live in their own frames so a wide neighbour (the
+        # snip button / region label) can never push them apart.
+        self.conf_row = ttk.Frame(self.dynamic_trig_frame)
+        self.conf_lbl = ttk.Label(self.conf_row, text="Confidence")
         self.conf_var = tk.StringVar(value="85")
-        self.conf_entry = ttk.Entry(self.dynamic_trig_frame, textvariable=self.conf_var, width=10)
-        self.text_lbl = ttk.Label(self.dynamic_trig_frame, text="Text to Find:")
+        self.conf_entry = ttk.Entry(self.conf_row, textvariable=self.conf_var, width=8)
+        self.conf_pct = ttk.Label(self.conf_row, text="%")
+
+        self.text_row = ttk.Frame(self.dynamic_trig_frame)
+        self.text_lbl = ttk.Label(self.text_row, text="Text to find")
         self.text_var = tk.StringVar()
-        self.text_entry = ttk.Entry(self.dynamic_trig_frame, textvariable=self.text_var, width=26)
-        self.delay_lbl = ttk.Label(self.dynamic_trig_frame, text="Preset Delay (s):")
+        self.text_entry = ttk.Entry(self.text_row, textvariable=self.text_var, width=26)
+
+        self.delay_row = ttk.Frame(self.dynamic_trig_frame)
+        self.delay_lbl = ttk.Label(self.delay_row, text="Preset delay")
         self.delay_var = tk.StringVar(value="1.0")
-        self.delay_entry = ttk.Entry(self.dynamic_trig_frame, textvariable=self.delay_var, width=10)
+        self.delay_entry = ttk.Entry(self.delay_row, textvariable=self.delay_var, width=8)
+        self.delay_unit = ttk.Label(self.delay_row, text="s")
+
+        for row, label, entry, suffix in (
+            (self.conf_row, self.conf_lbl, self.conf_entry, self.conf_pct),
+            (self.text_row, self.text_lbl, self.text_entry, None),
+            (self.delay_row, self.delay_lbl, self.delay_entry, self.delay_unit),
+        ):
+            label.pack(side=tk.LEFT)
+            entry.pack(side=tk.LEFT, padx=(8, 0))
+            if suffix is not None:
+                suffix.pack(side=tk.LEFT, padx=(4, 0))
+
+        self.preview_frame = ttk.LabelFrame(self.dynamic_trig_frame, text="Template preview", padding=6)
+        self.preview_lbl = tk.Label(self.preview_frame, bg=PALETTE["input_bg"], fg=PALETTE["muted"], width=32, height=6)
+        self.preview_lbl.pack(side=tk.LEFT)
+        self.preview_info = ttk.Label(self.preview_frame, text="No image saved", justify="left")
+        self.preview_info.pack(side=tk.LEFT, padx=(10, 2), anchor="n")
+        self._preview_photo = None
 
         ToolTip(self.snip_btn, "Drag to capture a region; the crop becomes the template image")
         ToolTip(self.clear_region_btn, "Remove the saved region and template image")
@@ -655,20 +682,21 @@ class MacroApp(tk.Tk):
             self.whole_screen_cb.grid(row=0, column=2, columnspan=3, sticky="w", padx=8, pady=2)
             self.region_lbl.config(wraplength=620)
             self.region_lbl.grid(row=1, column=0, columnspan=5, sticky="w", padx=2, pady=(0, 6))
-            self.conf_lbl.grid(row=2, column=0, sticky="w", pady=(0, 2))
-            self.conf_entry.grid(row=2, column=1, sticky="w", padx=(8, 4), pady=(0, 2))
+            self.conf_row.grid(row=2, column=0, columnspan=5, sticky="w", pady=(0, 6))
+            self.preview_frame.grid(row=3, column=0, columnspan=5, sticky="w", pady=(0, 2))
+            self._refresh_preview()
         elif mode in ("text", "text_absent"):
+            self.preview_frame.grid_forget()
             self.snip_btn.config(text="Select Scan Region (Optional)")
             self.snip_btn.grid(row=0, column=0, sticky="w", pady=2)
             self.clear_region_btn.grid(row=0, column=1, sticky="w", padx=4, pady=2)
             self.whole_screen_cb.grid(row=0, column=2, columnspan=3, sticky="w", padx=8, pady=2)
             self.region_lbl.config(wraplength=620)
             self.region_lbl.grid(row=1, column=0, columnspan=5, sticky="w", padx=2, pady=(0, 6))
-            self.text_lbl.grid(row=2, column=0, sticky="w", pady=(0, 2))
-            self.text_entry.grid(row=2, column=1, columnspan=3, sticky="w", padx=8, pady=(0, 2))
+            self.text_row.grid(row=2, column=0, columnspan=5, sticky="w", pady=(0, 2))
         elif mode == "delay":
-            self.delay_lbl.grid(row=0, column=0, sticky="w", pady=2)
-            self.delay_entry.grid(row=0, column=1, sticky="w", padx=8, pady=2)
+            self.preview_frame.grid_forget()
+            self.delay_row.grid(row=0, column=0, columnspan=5, sticky="w", pady=(0, 2))
 
     def _toggle_visualizer(self):
         active = self.visualizer.toggle()
@@ -978,6 +1006,7 @@ class MacroApp(tk.Tk):
             self.loop_var.set(True)
             self.loop_delay_var.set(str(self.settings.get("default_loop_delay", 0.5)))
             self.region_lbl.config(text="Region: None | Image: None")
+            self._refresh_preview(macro=None)
             self._update_trigger_fields_visibility()
             self._refresh_action_list()
             self._update_selected_indicator()
@@ -1136,6 +1165,40 @@ class MacroApp(tk.Tk):
             self.current_macro = self.macros[idx]
             self._load_macro_to_form(self.current_macro)
 
+    def _refresh_preview(self, macro=None):
+        """Render the macro's template image inside the detection section."""
+        info = "No image saved"
+        path = ""
+        macro = macro if macro is not None else self.current_macro
+        if macro is not None:
+            path = macro.trigger.template_path or ""
+        if not path:
+            self.preview_lbl.config(image="", text="No image", width=32, height=6)
+            self._preview_photo = None
+            self.preview_info.config(text=info)
+            return
+        try:
+            from PIL import Image, ImageTk
+            import cv2
+
+            img = cv2.imread(abs_path(path))
+            if img is None:
+                raise OSError("unreadable")
+            h, w = img.shape[:2]
+            rgb = cv2.cvtColor(img, cv2.COLOR_BGR2RGB)
+            pil = Image.fromarray(rgb)
+            max_w, max_h = 200, 120
+            ratio = min(1.0, max_w / float(w), max_h / float(h))
+            if ratio < 1.0:
+                pil = pil.resize((max(1, int(w * ratio)), max(1, int(h * ratio))), Image.LANCZOS)
+            self._preview_photo = ImageTk.PhotoImage(pil)
+            self.preview_lbl.config(image=self._preview_photo, text="", width=0, height=0)
+            self.preview_info.config(text=f"{os.path.basename(path)}\n{w}x{h}px")
+        except Exception:
+            self._preview_photo = None
+            self.preview_lbl.config(image="", text="Preview unavailable", width=32, height=6)
+            self.preview_info.config(text=info)
+
     def _load_macro_to_form(self, m: Macro):
         self._loading_form = True
         try:
@@ -1153,6 +1216,7 @@ class MacroApp(tk.Tk):
             reg_str = str(m.trigger.region) if m.trigger.region else "None"
             img_str = self._short_name(m.trigger.template_path)
             self.region_lbl.config(text=f"Region: {reg_str} | Image: {img_str}")
+            self._refresh_preview(macro=m)
             self._update_trigger_fields_visibility()
             self._refresh_action_list()
             self._update_selected_indicator()
