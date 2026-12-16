@@ -29,6 +29,7 @@ from .theme import (
     DEFAULT_THEME,
     PALETTE,
     apply_dark_titlebar,
+    button_text,
     center_on_parent,
     divider,
     style_listbox,
@@ -106,8 +107,8 @@ class ActionEditorDialog(tk.Toplevel):
 
         btn_frame = ttk.Frame(self)
         btn_frame.grid(row=2, column=0, columnspan=2, pady=10)
-        ttk.Button(btn_frame, text="Save Action", command=self._save).pack(side=tk.LEFT, padx=6)
-        ttk.Button(btn_frame, text="Cancel", command=self.destroy).pack(side=tk.LEFT, padx=6)
+        ttk.Button(btn_frame, text=button_text("✓", "Save Action"), command=self._save).pack(side=tk.LEFT, padx=6)
+        ttk.Button(btn_frame, text=button_text("✕", "Cancel"), command=self.destroy).pack(side=tk.LEFT, padx=6)
 
         apply_dark_titlebar(self)
         self._ui_ready = True
@@ -194,7 +195,7 @@ class ActionEditorDialog(tk.Toplevel):
 
             ttk.Button(
                 self.fields_frame,
-                text="Select Position from Screen",
+                text=button_text("⌖", "Select Position from Screen"),
                 command=self._pick_screen_pos,
             ).grid(row=2, column=0, columnspan=2, sticky="ew", pady=4)
 
@@ -395,9 +396,9 @@ class TriggerAdvancedDialog(tk.Toplevel):
             self.tpl_list.insert(tk.END, p)
         tpl_btns = ttk.Frame(self)
         tpl_btns.grid(row=6, column=0, columnspan=2, sticky="ew", padx=10, pady=(6, 4))
-        ttk.Button(tpl_btns, text="Add Image File...", command=self._add_image).pack(side=tk.LEFT, padx=2)
-        ttk.Button(tpl_btns, text="Capture Region...", command=self._capture_region).pack(side=tk.LEFT, padx=2)
-        ttk.Button(tpl_btns, text="Remove Selected", command=self._remove_image).pack(side=tk.LEFT, padx=2)
+        ttk.Button(tpl_btns, text=button_text("＋", "Add Image File..."), command=self._add_image).pack(side=tk.LEFT, padx=2)
+        ttk.Button(tpl_btns, text=button_text("⬚", "Capture Region..."), command=self._capture_region).pack(side=tk.LEFT, padx=2)
+        ttk.Button(tpl_btns, text=button_text("✕", "Remove Selected"), command=self._remove_image).pack(side=tk.LEFT, padx=2)
 
         ttk.Label(self, text="Max cycles (0 = unlimited):").grid(row=7, column=0, sticky="w", padx=10, pady=6)
         self.max_cycles_var = tk.StringVar(value=str(trig.max_cycles))
@@ -417,8 +418,8 @@ class TriggerAdvancedDialog(tk.Toplevel):
 
         btns = ttk.Frame(self)
         btns.grid(row=11, column=0, columnspan=2, pady=(12, 10))
-        ttk.Button(btns, text="Apply", command=self._apply).pack(side=tk.LEFT, padx=6)
-        ttk.Button(btns, text="Cancel", command=self.destroy).pack(side=tk.LEFT, padx=6)
+        ttk.Button(btns, text=button_text("✓", "Apply"), command=self._apply).pack(side=tk.LEFT, padx=6)
+        ttk.Button(btns, text=button_text("✕", "Cancel"), command=self.destroy).pack(side=tk.LEFT, padx=6)
 
         apply_dark_titlebar(self)
         center_on_parent(self)
@@ -526,7 +527,7 @@ class MatchPreviewDialog(tk.Toplevel):
         if template is None and crop is None:
             ttk.Label(img_frame, text="No image preview available for this trigger.").pack(pady=20)
 
-        ttk.Button(self, text="Close", command=self.destroy).pack(pady=10)
+        ttk.Button(self, text=button_text("✕", "Close"), command=self.destroy).pack(pady=10)
         apply_dark_titlebar(self)
         center_on_parent(self)
 
@@ -578,7 +579,7 @@ class HealthDialog(tk.Toplevel):
         for issue in issues or ["All checks passed."]:
             box.insert(tk.END, f"• {issue}")
 
-        ttk.Button(self, text="Close", command=self.destroy).pack(pady=10)
+        ttk.Button(self, text=button_text("✕", "Close"), command=self.destroy).pack(pady=10)
         apply_dark_titlebar(self)
         center_on_parent(self, 560, 320)
 
@@ -602,8 +603,8 @@ class WindowPickerDialog(tk.Toplevel):
         self.filter_var = tk.StringVar()
         self.filter_var.trace_add("write", lambda *_a: self._render())
         ttk.Entry(top, textvariable=self.filter_var, width=30).pack(side=tk.LEFT, padx=6)
-        ttk.Button(top, text="Refresh", command=self._load).pack(side=tk.LEFT, padx=4)
-        ttk.Button(top, text="Pick on Screen", command=self._pick_screen).pack(side=tk.LEFT, padx=4)
+        ttk.Button(top, text=button_text("↻", "Refresh"), command=self._load).pack(side=tk.LEFT, padx=4)
+        ttk.Button(top, text=button_text("⌖", "Pick on Screen"), command=self._pick_screen).pack(side=tk.LEFT, padx=4)
 
         self.use_process_var = tk.BooleanVar(value=False)
         ttk.Checkbutton(
@@ -618,8 +619,8 @@ class WindowPickerDialog(tk.Toplevel):
 
         btns = ttk.Frame(self)
         btns.pack(fill=tk.X, padx=10, pady=8)
-        ttk.Button(btns, text="Use Selected", command=self._choose).pack(side=tk.RIGHT, padx=4)
-        ttk.Button(btns, text="Cancel", command=self.destroy).pack(side=tk.RIGHT, padx=4)
+        ttk.Button(btns, text=button_text("✓", "Use Selected"), command=self._choose).pack(side=tk.RIGHT, padx=4)
+        ttk.Button(btns, text=button_text("✕", "Cancel"), command=self.destroy).pack(side=tk.RIGHT, padx=4)
 
         self._load()
         apply_dark_titlebar(self)
@@ -709,8 +710,8 @@ class ImportDialog(tk.Toplevel):
 
         btns = ttk.Frame(self)
         btns.pack(fill=tk.X, padx=10, pady=10)
-        ttk.Button(btns, text="Import", command=self._ok).pack(side=tk.RIGHT, padx=4)
-        ttk.Button(btns, text="Cancel", command=self.destroy).pack(side=tk.RIGHT, padx=4)
+        ttk.Button(btns, text=button_text("⬇", "Import"), command=self._ok).pack(side=tk.RIGHT, padx=4)
+        ttk.Button(btns, text=button_text("✕", "Cancel"), command=self.destroy).pack(side=tk.RIGHT, padx=4)
 
         apply_dark_titlebar(self)
         center_on_parent(self, 640, 360)
@@ -748,9 +749,9 @@ class ExportDialog(tk.Toplevel):
 
         btns = ttk.Frame(self)
         btns.pack(fill=tk.X, padx=10, pady=10)
-        ttk.Button(btns, text="Copy to Clipboard", command=self._copy).pack(side=tk.LEFT, padx=4)
-        ttk.Button(btns, text="Save to File...", command=self._save_file).pack(side=tk.LEFT, padx=4)
-        ttk.Button(btns, text="Close", command=self.destroy).pack(side=tk.RIGHT, padx=4)
+        ttk.Button(btns, text=button_text("⎘", "Copy to Clipboard"), command=self._copy).pack(side=tk.LEFT, padx=4)
+        ttk.Button(btns, text=button_text("⤓", "Save to File..."), command=self._save_file).pack(side=tk.LEFT, padx=4)
+        ttk.Button(btns, text=button_text("✕", "Close"), command=self.destroy).pack(side=tk.RIGHT, padx=4)
 
         apply_dark_titlebar(self)
         center_on_parent(self, 760, 420)
@@ -839,8 +840,8 @@ class SettingsDialog(tk.Toplevel):
 
         btns = ttk.Frame(frame)
         btns.grid(row=11, column=0, columnspan=2, pady=(14, 0))
-        ttk.Button(btns, text="Save", command=self._save).pack(side=tk.LEFT, padx=6)
-        ttk.Button(btns, text="Cancel", command=self.destroy).pack(side=tk.LEFT, padx=6)
+        ttk.Button(btns, text=button_text("✓", "Save"), command=self._save).pack(side=tk.LEFT, padx=6)
+        ttk.Button(btns, text=button_text("✕", "Cancel"), command=self.destroy).pack(side=tk.LEFT, padx=6)
 
         apply_dark_titlebar(self)
         center_on_parent(self)

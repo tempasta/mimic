@@ -9,7 +9,15 @@ import tkinter as tk
 from tkinter import ttk
 from typing import Optional
 
-from .theme import PALETTE, apply_dark_titlebar, center_on_parent
+from .theme import PALETTE, apply_dark_titlebar, button_text, center_on_parent
+
+_BUTTON_ICONS = {
+    "OK": "\u2713",
+    "Yes": "\u2713",
+    "No": "\u2715",
+    "Cancel": "\u2715",
+    "Close": "\u2715",
+}
 
 _KIND_STYLE = {
     "info": ("i", "accent"),
@@ -53,11 +61,12 @@ class _BaseDialog(tk.Toplevel):
 
     def _add_button(self, text: str, value, primary: bool = False):
         style = "Accent.TButton" if primary else "TButton"
+        label = button_text(_BUTTON_ICONS.get(text, ""), text)
         try:
-            btn = ttk.Button(self._button_row, text=text, style=style,
+            btn = ttk.Button(self._button_row, text=label, style=style,
                              command=lambda v=value: self._finish(v))
         except tk.TclError:
-            btn = ttk.Button(self._button_row, text=text,
+            btn = ttk.Button(self._button_row, text=label,
                              command=lambda v=value: self._finish(v))
         btn.pack(side=tk.RIGHT, padx=(8, 0))
         return btn

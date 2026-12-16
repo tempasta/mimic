@@ -345,6 +345,15 @@ def apply_theme(root: tk.Tk, name: str = DEFAULT_THEME) -> dict:
     return p
 
 
+def button_text(icon: str, label: str) -> str:
+    """Prefix a button label with a glyph icon.
+
+    Icons are plain Unicode symbols (not emoji) so they render in the same
+    colour as the label across the ttk themes used here.
+    """
+    return f"{icon} {label}" if icon else label
+
+
 def divider(parent, **kwargs):
     """A 1px horizontal rule that follows the active theme palette."""
     return tk.Frame(

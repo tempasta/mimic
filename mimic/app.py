@@ -45,6 +45,7 @@ from .theme import (
     PALETTE,
     apply_theme,
     apply_dark_titlebar,
+    button_text,
     divider,
     style_listbox,
     style_text,
@@ -166,23 +167,23 @@ class MacroApp(tk.Tk):
 
         pbtns = ttk.Frame(profile_card)
         pbtns.pack(fill=tk.X, pady=(6, 2))
-        ttk.Button(pbtns, text="New", command=self._new_profile).pack(side=tk.LEFT, expand=True, fill=tk.X, padx=2)
-        ttk.Button(pbtns, text="Rename", command=self._rename_profile).pack(side=tk.LEFT, expand=True, fill=tk.X, padx=2)
-        ttk.Button(pbtns, text="Delete", command=self._delete_profile).pack(side=tk.LEFT, expand=True, fill=tk.X, padx=2)
+        ttk.Button(pbtns, text=button_text("＋", "New"), command=self._new_profile).pack(side=tk.LEFT, expand=True, fill=tk.X, padx=2)
+        ttk.Button(pbtns, text=button_text("✎", "Rename"), command=self._rename_profile).pack(side=tk.LEFT, expand=True, fill=tk.X, padx=2)
+        ttk.Button(pbtns, text=button_text("✕", "Delete"), command=self._delete_profile).pack(side=tk.LEFT, expand=True, fill=tk.X, padx=2)
 
         divider(profile_card).pack(fill=tk.X, pady=6)
 
         iobtns = ttk.Frame(profile_card)
         iobtns.pack(fill=tk.X, pady=(3, 0))
-        ttk.Button(iobtns, text="Import (Base64)", command=self._import_base64).pack(side=tk.LEFT, expand=True, fill=tk.X, padx=2)
-        ttk.Button(iobtns, text="Import .txt", command=self._import_file).pack(side=tk.LEFT, expand=True, fill=tk.X, padx=2)
+        ttk.Button(iobtns, text=button_text("⬇", "Import (Base64)"), command=self._import_base64).pack(side=tk.LEFT, expand=True, fill=tk.X, padx=2)
+        ttk.Button(iobtns, text=button_text("⬇", "Import .txt"), command=self._import_file).pack(side=tk.LEFT, expand=True, fill=tk.X, padx=2)
 
         iobtns2 = ttk.Frame(profile_card)
         iobtns2.pack(fill=tk.X, pady=(3, 0))
-        ttk.Button(iobtns2, text="Export Profile", command=self._export_profile).pack(side=tk.LEFT, expand=True, fill=tk.X, padx=2)
-        ttk.Button(iobtns2, text="Export Macro", command=self._export_macro).pack(side=tk.LEFT, expand=True, fill=tk.X, padx=2)
+        ttk.Button(iobtns2, text=button_text("⬆", "Export Profile"), command=self._export_profile).pack(side=tk.LEFT, expand=True, fill=tk.X, padx=2)
+        ttk.Button(iobtns2, text=button_text("⬆", "Export Macro"), command=self._export_macro).pack(side=tk.LEFT, expand=True, fill=tk.X, padx=2)
 
-        ttk.Button(profile_card, text="Clean Unused Images", command=self._cleanup_assets).pack(
+        ttk.Button(profile_card, text=button_text("⌫", "Clean Unused Images"), command=self._cleanup_assets).pack(
             fill=tk.X, padx=2, pady=(6, 0)
         )
 
@@ -242,7 +243,7 @@ class MacroApp(tk.Tk):
         )
         self.status_indicator_lbl.pack(side=tk.LEFT, padx=4)
 
-        self.toggle_btn = ttk.Button(toggle_card, text="▶ Start Macro", command=self._toggle_selected)
+        self.toggle_btn = ttk.Button(toggle_card, text=button_text("▶", "Start Macro"), command=self._toggle_selected)
         self.toggle_btn.pack(side=tk.RIGHT, padx=4)
 
         cmd_card = ttk.LabelFrame(left, text="Commands", padding=6)
@@ -250,32 +251,32 @@ class MacroApp(tk.Tk):
 
         m_btns = ttk.Frame(cmd_card)
         m_btns.pack(fill=tk.X, pady=(2, 0))
-        ttk.Button(m_btns, text="New", command=self._new_macro).pack(side=tk.LEFT, expand=True, fill=tk.X, padx=2)
-        ttk.Button(m_btns, text="Duplicate", command=self._duplicate_macro).pack(side=tk.LEFT, expand=True, fill=tk.X, padx=2)
-        ttk.Button(m_btns, text="Delete", command=self._delete_macro).pack(side=tk.LEFT, expand=True, fill=tk.X, padx=2)
-        ttk.Button(m_btns, text="Save All", command=self._save_macros).pack(side=tk.LEFT, expand=True, fill=tk.X, padx=2)
+        ttk.Button(m_btns, text=button_text("＋", "New"), command=self._new_macro).pack(side=tk.LEFT, expand=True, fill=tk.X, padx=2)
+        ttk.Button(m_btns, text=button_text("⧉", "Duplicate"), command=self._duplicate_macro).pack(side=tk.LEFT, expand=True, fill=tk.X, padx=2)
+        ttk.Button(m_btns, text=button_text("✕", "Delete"), command=self._delete_macro).pack(side=tk.LEFT, expand=True, fill=tk.X, padx=2)
+        ttk.Button(m_btns, text=button_text("✓", "Save All"), command=self._save_macros).pack(side=tk.LEFT, expand=True, fill=tk.X, padx=2)
 
         extra_btns = ttk.Frame(cmd_card)
         extra_btns.pack(fill=tk.X, pady=(3, 0))
-        ttk.Button(extra_btns, text="Run Once", command=self._run_once_selected).pack(side=tk.LEFT, expand=True, fill=tk.X, padx=2)
-        ttk.Button(extra_btns, text="Test Match", command=self._test_match).pack(side=tk.LEFT, expand=True, fill=tk.X, padx=2)
-        ttk.Button(extra_btns, text="Health Check", command=self._health_check).pack(side=tk.LEFT, expand=True, fill=tk.X, padx=2)
+        ttk.Button(extra_btns, text=button_text("▶", "Run Once"), command=self._run_once_selected).pack(side=tk.LEFT, expand=True, fill=tk.X, padx=2)
+        ttk.Button(extra_btns, text=button_text("⌖", "Test Match"), command=self._test_match).pack(side=tk.LEFT, expand=True, fill=tk.X, padx=2)
+        ttk.Button(extra_btns, text=button_text("✚", "Health Check"), command=self._health_check).pack(side=tk.LEFT, expand=True, fill=tk.X, padx=2)
 
         divider(cmd_card).pack(fill=tk.X, pady=6)
         tools_btns = ttk.Frame(cmd_card)
         tools_btns.pack(fill=tk.X, pady=(2, 0))
-        self.viz_btn = ttk.Button(tools_btns, text="Show Scan Visualizer Overlay", command=self._toggle_visualizer)
+        self.viz_btn = ttk.Button(tools_btns, text=button_text("◉", "Show Scan Visualizer"), command=self._toggle_visualizer)
         self.viz_btn.pack(side=tk.LEFT, expand=True, fill=tk.X, padx=2)
-        ttk.Button(tools_btns, text="App Settings", command=self._open_settings).pack(
+        ttk.Button(tools_btns, text=button_text("⚙", "App Settings"), command=self._open_settings).pack(
             side=tk.LEFT, expand=True, fill=tk.X, padx=2
         )
 
         divider(cmd_card).pack(fill=tk.X, pady=6)
         run_btns = ttk.Frame(cmd_card)
         run_btns.pack(fill=tk.X, pady=(2, 0))
-        ttk.Button(run_btns, text="Start All", command=self._start_all).pack(side=tk.LEFT, expand=True, fill=tk.X, padx=(2, 2))
-        ttk.Button(run_btns, text="Stop All", command=self._stop_all).pack(side=tk.LEFT, expand=True, fill=tk.X, padx=2)
-        ttk.Button(run_btns, text="Pause All", command=self._toggle_pause_all).pack(side=tk.LEFT, expand=True, fill=tk.X, padx=(2, 2))
+        ttk.Button(run_btns, text=button_text("▶", "Start All"), command=self._start_all).pack(side=tk.LEFT, expand=True, fill=tk.X, padx=(2, 2))
+        ttk.Button(run_btns, text=button_text("■", "Stop All"), command=self._stop_all).pack(side=tk.LEFT, expand=True, fill=tk.X, padx=2)
+        ttk.Button(run_btns, text=button_text("‖", "Pause All"), command=self._toggle_pause_all).pack(side=tk.LEFT, expand=True, fill=tk.X, padx=(2, 2))
 
         right = ttk.Frame(self)
         right.pack(side=tk.RIGHT, fill=tk.BOTH, expand=True, padx=8, pady=8)
@@ -308,9 +309,9 @@ class MacroApp(tk.Tk):
         self.win_cb.grid(row=0, column=1, sticky="w", padx=(8, 4), pady=(0, 6))
         win_btns = ttk.Frame(det_box)
         win_btns.grid(row=0, column=2, columnspan=2, sticky="w", pady=(0, 6))
-        refresh_btn = ttk.Button(win_btns, text="Refresh", width=8, command=self._refresh_windows)
+        refresh_btn = ttk.Button(win_btns, text=button_text("↻", "Refresh"), width=10, command=self._refresh_windows)
         refresh_btn.pack(side=tk.LEFT)
-        pick_btn = ttk.Button(win_btns, text="Pick...", width=8, command=self._pick_window)
+        pick_btn = ttk.Button(win_btns, text=button_text("⌖", "Pick..."), width=10, command=self._pick_window)
         pick_btn.pack(side=tk.LEFT, padx=4)
         ToolTip(refresh_btn, "Reload the list of open windows")
         ToolTip(pick_btn, "Click a window on screen to use it as the scan target")
@@ -337,8 +338,8 @@ class MacroApp(tk.Tk):
         self.controls_col = ttk.Frame(self.dynamic_trig_frame)
         self.controls_col.grid(row=0, column=0, sticky="nw")
 
-        self.snip_btn = ttk.Button(self.controls_col, text="Select Screen Region & Save Image", command=self._pick_region)
-        self.clear_region_btn = ttk.Button(self.controls_col, text="Clear Region", command=self._clear_region)
+        self.snip_btn = ttk.Button(self.controls_col, text=button_text("⬚", "Select Screen Region & Save Image"), command=self._pick_region)
+        self.clear_region_btn = ttk.Button(self.controls_col, text=button_text("⌫", "Clear Region"), command=self._clear_region)
         self.whole_screen_var = tk.BooleanVar(value=False)
         self.whole_screen_cb = ttk.Checkbutton(
             self.controls_col, text="Scan whole screen (ignore saved region)", variable=self.whole_screen_var,
@@ -409,7 +410,7 @@ class MacroApp(tk.Tk):
 
         adv_row = ttk.Frame(trig_box)
         adv_row.pack(fill=tk.X, pady=(8, 0))
-        adv_btn = ttk.Button(adv_row, text="Advanced Trigger...", command=self._open_advanced)
+        adv_btn = ttk.Button(adv_row, text=button_text("⚙", "Advanced Trigger..."), command=self._open_advanced)
         adv_btn.pack(side=tk.RIGHT)
         ToolTip(adv_btn, "Multiple templates, regex, fire-once, hotkey, stop conditions")
 
@@ -420,14 +421,14 @@ class MacroApp(tk.Tk):
 
         a_btns = ttk.Frame(act_box)
         a_btns.pack(side=tk.RIGHT, fill=tk.Y, padx=(6, 0))
-        ttk.Button(a_btns, text="Add Action", command=self._add_action).pack(fill=tk.X, pady=2)
-        ttk.Button(a_btns, text="Edit Action", command=self._edit_action).pack(fill=tk.X, pady=2)
-        ttk.Button(a_btns, text="Remove", command=self._remove_action).pack(fill=tk.X, pady=2)
-        ttk.Button(a_btns, text="Move Up", command=lambda: self._move_action(-1)).pack(fill=tk.X, pady=2)
-        ttk.Button(a_btns, text="Move Down", command=lambda: self._move_action(1)).pack(fill=tk.X, pady=2)
-        ttk.Button(a_btns, text="Duplicate", command=self._duplicate_action).pack(fill=tk.X, pady=2)
-        ttk.Button(a_btns, text="Copy", command=self._copy_action).pack(fill=tk.X, pady=2)
-        ttk.Button(a_btns, text="Paste", command=self._paste_action).pack(fill=tk.X, pady=2)
+        ttk.Button(a_btns, text=button_text("＋", "Add Action"), command=self._add_action).pack(fill=tk.X, pady=2)
+        ttk.Button(a_btns, text=button_text("✎", "Edit Action"), command=self._edit_action).pack(fill=tk.X, pady=2)
+        ttk.Button(a_btns, text=button_text("✕", "Remove"), command=self._remove_action).pack(fill=tk.X, pady=2)
+        ttk.Button(a_btns, text=button_text("▲", "Move Up"), command=lambda: self._move_action(-1)).pack(fill=tk.X, pady=2)
+        ttk.Button(a_btns, text=button_text("▼", "Move Down"), command=lambda: self._move_action(1)).pack(fill=tk.X, pady=2)
+        ttk.Button(a_btns, text=button_text("⧉", "Duplicate"), command=self._duplicate_action).pack(fill=tk.X, pady=2)
+        ttk.Button(a_btns, text=button_text("⎘", "Copy"), command=self._copy_action).pack(fill=tk.X, pady=2)
+        ttk.Button(a_btns, text=button_text("⎗", "Paste"), command=self._paste_action).pack(fill=tk.X, pady=2)
 
         list_side = ttk.Frame(act_box)
         list_side.pack(side=tk.LEFT, fill=tk.BOTH, expand=True)
@@ -455,8 +456,8 @@ class MacroApp(tk.Tk):
         self.log_search_var = tk.StringVar()
         self.log_search_var.trace_add("write", lambda *_a: self._render_log())
         ttk.Entry(log_bar, textvariable=self.log_search_var, width=20).pack(side=tk.LEFT, padx=4)
-        ttk.Button(log_bar, text="Clear", command=self._clear_log).pack(side=tk.RIGHT, padx=2)
-        ttk.Button(log_bar, text="Save Log...", command=self._save_log).pack(side=tk.RIGHT, padx=2)
+        ttk.Button(log_bar, text=button_text("⌫", "Clear"), command=self._clear_log).pack(side=tk.RIGHT, padx=2)
+        ttk.Button(log_bar, text=button_text("⤓", "Save Log..."), command=self._save_log).pack(side=tk.RIGHT, padx=2)
         self.log_text = tk.Text(log_box, height=7, state=tk.DISABLED, wrap=tk.WORD)
         style_text(self.log_text, font=("Consolas", 9))
         self.log_text.configure(bg=PALETTE["log_bg"], padx=8, pady=6, spacing1=1, spacing3=1)
@@ -584,22 +585,22 @@ class MacroApp(tk.Tk):
     def _update_selected_indicator(self):
         if not self.current_macro:
             self.status_indicator_lbl.config(text="● OFF", fg=PALETTE["muted"])
-            self.toggle_btn.config(text="▶ Start Macro")
+            self.toggle_btn.config(text=button_text("▶", "Start Macro"))
             return
         state = self.manager.get_state(self.current_macro.name)
         cd = self.manager.cooldown_remaining(self.current_macro.name)
         if state == "RUN":
             self.status_indicator_lbl.config(text="● RUN", fg=PALETTE["success"])
-            self.toggle_btn.config(text="■ Stop Macro")
+            self.toggle_btn.config(text=button_text("■", "Stop Macro"))
         elif state == "CD":
             self.status_indicator_lbl.config(text=f"⏳ CD ({cd:.1f}s)", fg=PALETTE["warning"])
-            self.toggle_btn.config(text="■ Stop Macro")
+            self.toggle_btn.config(text=button_text("■", "Stop Macro"))
         elif state == "ON":
             self.status_indicator_lbl.config(text="● ON", fg=PALETTE["accent"])
-            self.toggle_btn.config(text="■ Stop Macro")
+            self.toggle_btn.config(text=button_text("■", "Stop Macro"))
         else:
             self.status_indicator_lbl.config(text="● OFF", fg=PALETTE["muted"])
-            self.toggle_btn.config(text="▶ Start Macro")
+            self.toggle_btn.config(text=button_text("▶", "Start Macro"))
 
     def _refresh_windows(self):
         self.win_cb["values"] = ScreenCapture.list_windows()
@@ -680,7 +681,7 @@ class MacroApp(tk.Tk):
             w.pack_forget()
         mode = trigger_mode_key(self.mode_var.get())
         if mode in ("image", "image_absent"):
-            self.snip_btn.config(text="Select Screen Region & Save Image")
+            self.snip_btn.config(text=button_text("⬚", "Select Screen Region & Save Image"))
             self.snip_btn.pack(anchor="w", pady=(0, 4))
             self.clear_region_btn.pack(anchor="w", pady=(0, 6))
             self.whole_screen_cb.pack(anchor="w", pady=(0, 8))
@@ -689,7 +690,7 @@ class MacroApp(tk.Tk):
             self._refresh_preview()
         elif mode in ("text", "text_absent"):
             self.preview_frame.grid_forget()
-            self.snip_btn.config(text="Select Scan Region (Optional)")
+            self.snip_btn.config(text=button_text("⬚", "Select Scan Region (Optional)"))
             self.snip_btn.pack(anchor="w", pady=(0, 4))
             self.clear_region_btn.pack(anchor="w", pady=(0, 6))
             self.whole_screen_cb.pack(anchor="w", pady=(0, 8))
@@ -700,7 +701,9 @@ class MacroApp(tk.Tk):
 
     def _toggle_visualizer(self):
         active = self.visualizer.toggle()
-        self.viz_btn.config(text="Hide Scan Visualizer Overlay" if active else "Show Scan Visualizer Overlay")
+        self.viz_btn.config(
+            text=button_text("◉", "Hide Scan Visualizer" if active else "Show Scan Visualizer")
+        )
 
     def _about(self):
         messagebox.showinfo(
