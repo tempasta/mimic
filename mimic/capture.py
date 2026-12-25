@@ -17,7 +17,7 @@ from PIL import ImageGrab
 
 try:
     import win32api
-    import win32con
+    import win32con  # noqa: F401  (availability probe, kept with the group)
     import win32gui
     import win32process
     import win32ui

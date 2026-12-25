@@ -38,6 +38,9 @@ extend-exclude = ["build", "dist"]
 
 [tool.ruff.lint]
 select = ["E", "F", "W"]
+# Legacy codebase predates the 100-char budget; reformatting 11 modules is
+# tracked separately. Do not add new long lines.
+ignore = ["E501"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

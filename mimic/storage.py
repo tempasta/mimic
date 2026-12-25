@@ -7,7 +7,6 @@ from typing import List, Optional, Tuple
 
 from .models import Macro, Profile
 from .paths import (
-    LEGACY_ASSETS_DIR,
     LEGACY_MACROS_FILE,
     PROFILES_FILE,
     RECOVERY_FILE,

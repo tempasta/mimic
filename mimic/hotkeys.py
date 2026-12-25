@@ -10,7 +10,7 @@ from typing import Callable, Dict, Optional, Tuple
 
 try:
     import win32api
-    import win32con
+    import win32con  # noqa: F401  (availability probe, kept with the group)
 
     HAS_WIN32 = True
 except ImportError:

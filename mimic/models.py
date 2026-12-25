@@ -1,6 +1,5 @@
 """Core data model: actions, triggers, macros and profiles."""
 
-import os
 from dataclasses import dataclass, field, asdict
 from typing import Any, Dict, List, Optional, Tuple
 

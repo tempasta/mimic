@@ -1,7 +1,6 @@
 """Persistent application settings (window geometry, hotkeys, timers)."""
 
 import json
-import os
 from typing import Any, Dict
 
 from .paths import SETTINGS_FILE, atomic_write_json, ensure_dirs

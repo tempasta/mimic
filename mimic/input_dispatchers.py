@@ -10,8 +10,8 @@ try:
     import win32api
     import win32con
     import win32gui
-    import win32ui
-    from ctypes import windll
+    import win32ui  # noqa: F401  (availability probe, kept with the group)
+    from ctypes import windll  # noqa: F401  (availability probe, kept with the group)
 
     HAS_WIN32 = True
 except ImportError:

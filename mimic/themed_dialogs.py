@@ -7,7 +7,6 @@ as ``tkinter.messagebox`` / ``tkinter.simpledialog`` for drop-in use.
 
 import tkinter as tk
 from tkinter import ttk
-from typing import Optional
 
 from .theme import PALETTE, apply_dark_titlebar, button_text, center_on_parent
 
