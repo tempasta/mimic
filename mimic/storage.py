@@ -96,6 +96,15 @@ def clear_recovery() -> None:
         pass
 
 
+def _backup_corrupt_state() -> None:
+    """Keep the unreadable profiles file around for manual inspection."""
+    try:
+        if os.path.exists(PROFILES_FILE):
+            shutil.copy2(PROFILES_FILE, PROFILES_FILE + ".bak")
+    except OSError:
+        pass
+
+
 def load_state() -> Tuple[List[Profile], str]:
     ensure_dirs()
 
@@ -111,10 +120,18 @@ def load_state() -> Tuple[List[Profile], str]:
             data = json.load(fh)
         profiles = [Profile.from_dict(p) for p in data.get("profiles", [])]
         if not profiles:
-            profiles = [Profile(name="Default")]
+            raise ValueError("state file contains no profiles")
         active = data.get("active_profile") or profiles[0].name
         if not any(p.name == active for p in profiles):
             active = profiles[0].name
         return profiles, active
     except Exception:
+        # Never silently wipe user data: keep the corrupt file, and try the
+        # crash-recovery snapshot before starting from an empty state.
+        _backup_corrupt_state()
+        recovered = load_recovery()
+        if recovered is not None:
+            profiles, active = recovered
+            save_state(profiles, active)
+            return profiles, active
         return [Profile(name="Default")], "Default"
