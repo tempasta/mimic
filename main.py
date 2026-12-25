@@ -32,6 +32,15 @@ def main() -> None:
     except Exception:
         pass
 
+    # Pre-launch update check; ANY failure here must never block the app.
+    try:
+        from mimic.updater import run_updater
+
+        if not run_updater():
+            return
+    except Exception:
+        pass
+
     set_dpi_awareness()
     if not _acquire_single_instance():
         try:
