@@ -52,7 +52,7 @@ def _png_bytes(size: int):
 
 
 def _fallback_image(size: int):
-    from PIL import ImageDraw
+    from PIL import Image, ImageDraw
 
     img = Image.new("RGBA", (size, size), (0, 0, 0, 0))
     draw = ImageDraw.Draw(img)
