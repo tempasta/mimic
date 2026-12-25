@@ -1,0 +1,91 @@
+"""Tests for mimic.importexport: encode/decode round-trips and legacy import."""
+
+import base64
+import json
+import zlib
+
+import pytest
+
+from mimic import importexport, paths
+from mimic.models import Macro, MacroTrigger, Profile
+
+
+@pytest.fixture()
+def asset_file(data_dirs):
+    """A captured template image inside the profile asset folder."""
+    rel = "data/assets/Game/one.png"
+    absolute = data_dirs / "data" / "assets" / "Game"
+    absolute.mkdir(parents=True)
+    (absolute / "one.png").write_bytes(b"PNGDATA")
+    return rel
+
+
+def make_macro(name="macro1", template=""):
+    return Macro(name=name, trigger=MacroTrigger(mode="image", template_path=template))
+
+
+def test_export_import_profile_round_trip(data_dirs, asset_file):
+    profile = Profile(name="Game", macros=[make_macro("m1", asset_file), make_macro("m2", asset_file)])
+
+    encoded = importexport.export_profile_b64(profile)
+    assert encoded.startswith(importexport.PREFIX)
+
+    payload = importexport.decode_import(encoded)
+    assert payload["type"] == "profile"
+    assert payload["name"] == "Game"
+    macros = importexport.materialize_macros("Imported", payload)
+    assert [m.name for m in macros] == ["m1", "m2"]
+    # The embedded image was written into the target profile's asset folder
+    # and the trigger now points at it.
+    assert macros[0].trigger.template_path != asset_file
+    absolute = paths.abs_path(macros[0].trigger.template_path)
+    with open(absolute, "rb") as fh:
+        assert fh.read() == b"PNGDATA"
+
+
+def test_export_import_macro_round_trip(data_dirs, asset_file):
+    macro = make_macro("solo", asset_file)
+    encoded = importexport.export_macro_b64(macro)
+
+    payload = importexport.decode_import(encoded)
+    assert payload["type"] == "macro"
+    macros = importexport.materialize_macros("Solo", payload)
+    assert len(macros) == 1 and macros[0].name == "solo"
+
+
+def test_decode_accepts_raw_json(data_dirs):
+    payload = importexport.build_payload("macro", "m", [make_macro("m")])
+    raw = json.dumps(payload)
+    decoded = importexport.decode_import(raw)
+    assert decoded["name"] == "m"
+
+
+def test_decode_accepts_uncompressed_base64(data_dirs):
+    payload = importexport.build_payload("macro", "m", [])
+    raw = json.dumps(payload).encode("utf-8")
+    encoded = base64.b64encode(raw).decode("ascii")
+    assert importexport.decode_import(encoded)["type"] == "macro"
+
+
+def test_decode_rejects_foreign_format():
+    bogus = base64.b64encode(zlib.compress(b'{"format": "other", "type": "macro"}')).decode()
+    with pytest.raises(ValueError):
+        importexport.decode_import(bogus)
+    with pytest.raises(ValueError):
+        importexport.decode_import("")
+    with pytest.raises(ValueError):
+        importexport.decode_import(None)
+
+
+def test_decode_strips_legacy_prefix(data_dirs):
+    payload = importexport.build_payload("macro", "m", [])
+    payload["format"] = "universal-macro-creator"
+    legacy = "UMC1:" + base64.b64encode(zlib.compress(json.dumps(payload).encode())).decode()
+    assert importexport.decode_import(legacy)["type"] == "macro"
+
+
+def test_unique_names(data_dirs):
+    existing = ["A", "A (2)"]
+    assert importexport.unique_profile_name("A", existing) == "A (3)"
+    assert importexport.unique_macro_name("New", existing) == "New"
+    assert importexport.unique_profile_name("", []) == "Imported Profile"
