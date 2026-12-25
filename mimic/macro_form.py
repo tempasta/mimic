@@ -1,0 +1,436 @@
+"""Trigger/detection/timing form, template preview and region capture (mixin for MacroApp)."""
+
+import os
+import tkinter as tk
+from tkinter import ttk
+
+from .themed_dialogs import messagebox
+from typing import Optional, Tuple
+
+from . import stats
+from .capture import ScreenCapture
+from .dialogs import TriggerAdvancedDialog, WindowPickerDialog
+from .models import (
+    Macro,
+    input_method_key,
+    input_method_label,
+    input_method_labels,
+    trigger_mode_key,
+    trigger_mode_label,
+    trigger_mode_labels,
+)
+from .paths import abs_path, profile_asset_dir, rel_path
+from .theme import PALETTE, button_text, divider
+from .ui_common import ToolTip
+
+
+class MacroFormMixin:
+    def _build_trigger_form(self, right):
+        trig_box = ttk.LabelFrame(right, text="Macro Configuration", padding=10)
+        trig_box.pack(fill=tk.X)
+
+        header = ttk.Frame(trig_box)
+        header.pack(fill=tk.X)
+        ttk.Label(header, text="Macro Name:").grid(row=0, column=0, sticky="w")
+        self.name_var = tk.StringVar()
+        ttk.Entry(header, textvariable=self.name_var, width=28).grid(
+            row=0, column=1, sticky="w", padx=4
+        )
+
+        ttk.Label(header, text="Trigger Type:").grid(row=0, column=2, sticky="w", padx=(14, 0))
+        self.mode_var = tk.StringVar(value=trigger_mode_label("image"))
+        mode_cb = ttk.Combobox(
+            header,
+            textvariable=self.mode_var,
+            values=trigger_mode_labels(),
+            state="readonly",
+            width=15,
+        )
+        mode_cb.grid(row=0, column=3, sticky="w", padx=4)
+        mode_cb.bind("<<ComboboxSelected>>", lambda _e: self._on_trigger_mode_changed())
+
+        det_box = ttk.LabelFrame(trig_box, text="Detection", padding=8)
+        det_box.pack(fill=tk.X, pady=(8, 0))
+
+        ttk.Label(det_box, text="Scan target").grid(row=0, column=0, sticky="w", pady=(0, 4))
+        self.win_var = tk.StringVar(value="Full Monitor")
+        self.win_cb = ttk.Combobox(
+            det_box, textvariable=self.win_var, values=ScreenCapture.list_windows(), width=26
+        )
+        self.win_cb.grid(row=0, column=1, sticky="w", padx=(8, 4), pady=(0, 4))
+        win_btns = ttk.Frame(det_box)
+        win_btns.grid(row=0, column=2, columnspan=2, sticky="w", pady=(0, 4))
+        refresh_btn = ttk.Button(
+            win_btns, text=button_text("↻", "Refresh"), width=10, command=self._refresh_windows
+        )
+        refresh_btn.pack(side=tk.LEFT)
+        pick_btn = ttk.Button(
+            win_btns, text=button_text("⌖", "Pick..."), width=10, command=self._pick_window
+        )
+        pick_btn.pack(side=tk.LEFT, padx=4)
+        ToolTip(refresh_btn, "Reload the list of open windows")
+        ToolTip(pick_btn, "Click a window on screen to use it as the scan target")
+
+        ttk.Label(det_box, text="Input method").grid(row=1, column=0, sticky="w", pady=(0, 4))
+        self.input_method_var = tk.StringVar(value=input_method_label("sendmessage_activate"))
+        input_cb = ttk.Combobox(
+            det_box,
+            textvariable=self.input_method_var,
+            values=input_method_labels(),
+            state="readonly",
+            width=26,
+        )
+        input_cb.grid(row=1, column=1, sticky="w", padx=(8, 4), pady=(0, 4))
+        ToolTip(input_cb, "How mouse/keyboard actions are sent to the target window")
+        ToolTip(self.win_cb, "Window or monitor the macro scans for its trigger")
+
+        divider(det_box).grid(row=2, column=0, columnspan=4, sticky="ew", pady=(0, 4))
+
+        self.dynamic_trig_frame = ttk.Frame(det_box)
+        self.dynamic_trig_frame.grid(row=3, column=0, columnspan=4, sticky="ew")
+
+        # Left column holds the controls; the preview sits to their right so
+        # the section stays short instead of stacking everything vertically.
+        self.controls_col = ttk.Frame(self.dynamic_trig_frame)
+        self.controls_col.grid(row=0, column=0, sticky="nw")
+
+        self.region_row = ttk.Frame(self.controls_col)
+        self.snip_btn = ttk.Button(
+            self.region_row, text=button_text("⬚", "Save Region"), command=self._pick_region
+        )
+        self.clear_region_btn = ttk.Button(
+            self.region_row, text=button_text("⌫", "Clear"), command=self._clear_region
+        )
+        self.whole_screen_var = tk.BooleanVar(value=False)
+        self.whole_screen_cb = ttk.Checkbutton(
+            self.region_row,
+            text="Whole screen",
+            variable=self.whole_screen_var,
+        )
+
+        # Label+entry pairs live in their own frames so they stay adjacent.
+        self.conf_row = ttk.Frame(self.controls_col)
+        self.conf_lbl = ttk.Label(self.conf_row, text="Confidence")
+        self.conf_var = tk.StringVar(value="85")
+        self.conf_entry = ttk.Entry(self.conf_row, textvariable=self.conf_var, width=8)
+        self.conf_pct = ttk.Label(self.conf_row, text="%")
+
+        self.text_row = ttk.Frame(self.controls_col)
+        self.text_lbl = ttk.Label(self.text_row, text="Text to find")
+        self.text_var = tk.StringVar()
+        self.text_entry = ttk.Entry(self.text_row, textvariable=self.text_var, width=26)
+
+        self.delay_row = ttk.Frame(self.controls_col)
+        self.delay_lbl = ttk.Label(self.delay_row, text="Preset delay")
+        self.delay_var = tk.StringVar(value="1.0")
+        self.delay_entry = ttk.Entry(self.delay_row, textvariable=self.delay_var, width=8)
+        self.delay_unit = ttk.Label(self.delay_row, text="s")
+
+        for row, label, entry, suffix in (
+            (self.conf_row, self.conf_lbl, self.conf_entry, self.conf_pct),
+            (self.text_row, self.text_lbl, self.text_entry, None),
+            (self.delay_row, self.delay_lbl, self.delay_entry, self.delay_unit),
+        ):
+            label.pack(side=tk.LEFT)
+            entry.pack(side=tk.LEFT, padx=(8, 0))
+            if suffix is not None:
+                suffix.pack(side=tk.LEFT, padx=(4, 0))
+
+        self.preview_frame = ttk.LabelFrame(self.dynamic_trig_frame, text="Template", padding=4)
+        self.preview_frame.grid(row=0, column=1, sticky="ne", padx=(16, 0))
+        self.preview_lbl = tk.Label(
+            self.preview_frame, bg=PALETTE["input_bg"], fg=PALETTE["muted"], width=24, height=3
+        )
+        self.preview_lbl.pack(side=tk.LEFT)
+        self.preview_info = ttk.Label(self.preview_frame, text="No image saved", justify="left")
+        self.preview_info.pack(side=tk.LEFT, padx=(8, 2), anchor="n")
+        self._preview_photo = None
+
+        ToolTip(self.snip_btn, "Drag to capture a region; the crop becomes the template image")
+        ToolTip(self.clear_region_btn, "Remove the saved region and template image")
+        ToolTip(self.whole_screen_cb, "Ignore the saved region and scan the entire target")
+        ToolTip(self.conf_entry, "Match threshold as a percentage (higher = stricter)")
+        ToolTip(self.text_entry, "Text to look for inside the scan region")
+        ToolTip(self.delay_entry, "Seconds to wait before the macro fires once")
+
+        timing_box = ttk.LabelFrame(trig_box, text="Timing", padding=10)
+        timing_box.pack(fill=tk.X, pady=(8, 0))
+
+        ttk.Label(timing_box, text="Cooldown (s)").grid(row=0, column=0, sticky="w", pady=(0, 8))
+        self.cooldown_var = tk.StringVar(value="2.0")
+        cooldown_entry = ttk.Entry(timing_box, textvariable=self.cooldown_var, width=10)
+        cooldown_entry.grid(row=0, column=1, sticky="w", padx=(8, 0), pady=(0, 8))
+        ToolTip(cooldown_entry, "Minimum time between two successful runs")
+
+        ttk.Label(timing_box, text="Loop delay (s)").grid(
+            row=0, column=2, sticky="w", padx=(24, 0), pady=(0, 8)
+        )
+        self.loop_delay_var = tk.StringVar(value="0.5")
+        loop_delay_entry = ttk.Entry(timing_box, textvariable=self.loop_delay_var, width=10)
+        loop_delay_entry.grid(row=0, column=3, sticky="w", padx=(8, 0), pady=(0, 8))
+        ToolTip(loop_delay_entry, "Pause between scan loops of the macro")
+
+        self.loop_var = tk.BooleanVar(value=True)
+        loop_cb = ttk.Checkbutton(timing_box, text="Loop continuously", variable=self.loop_var)
+        loop_cb.grid(row=1, column=0, columnspan=4, sticky="w")
+        ToolTip(loop_cb, "Keep re-checking the trigger instead of firing once")
+
+        adv_row = ttk.Frame(trig_box)
+        adv_row.pack(fill=tk.X, pady=(8, 0))
+        adv_btn = ttk.Button(
+            adv_row, text=button_text("⚙", "Advanced Trigger..."), command=self._open_advanced
+        )
+        adv_btn.pack(side=tk.RIGHT)
+        ToolTip(adv_btn, "Multiple templates, regex, fire-once, hotkey, stop conditions")
+
+        self._update_trigger_fields_visibility()
+
+    def _refresh_windows(self):
+        self.win_cb["values"] = ScreenCapture.list_windows()
+
+    def _bind_auto_sync(self):
+        for var in (
+            self.name_var,
+            self.win_var,
+            self.input_method_var,
+            self.conf_var,
+            self.whole_screen_var,
+            self.text_var,
+            self.delay_var,
+            self.cooldown_var,
+            self.loop_var,
+            self.loop_delay_var,
+        ):
+            var.trace_add("write", lambda *_args: self._on_form_var_changed())
+
+    def _on_form_var_changed(self):
+        if self._loading_form or not self.current_macro:
+            return
+        self._sync_form_to_macro(silent=True)
+
+    def _on_trigger_mode_changed(self):
+        self._update_trigger_fields_visibility()
+        if not self._loading_form and self.current_macro:
+            self._sync_form_to_macro(silent=True)
+
+    def _update_trigger_fields_visibility(self):
+        for w in self.controls_col.winfo_children():
+            w.pack_forget()
+        mode = trigger_mode_key(self.mode_var.get())
+        if mode in ("image", "image_absent"):
+            self.snip_btn.config(text=button_text("⬚", "Save Region"))
+            self.snip_btn.pack(side=tk.LEFT)
+            self.clear_region_btn.pack(side=tk.LEFT, padx=4)
+            self.whole_screen_cb.pack(side=tk.LEFT, padx=8)
+            self.region_row.pack(anchor="w", pady=(0, 4))
+            self.conf_row.pack(anchor="w", pady=(0, 2))
+            self.preview_frame.grid(row=0, column=1, sticky="ne", padx=(16, 0))
+            self._refresh_preview()
+        elif mode in ("text", "text_absent"):
+            self.preview_frame.grid_forget()
+            self.snip_btn.config(text=button_text("⬚", "Scan Region"))
+            self.snip_btn.pack(side=tk.LEFT)
+            self.clear_region_btn.pack(side=tk.LEFT, padx=4)
+            self.whole_screen_cb.pack(side=tk.LEFT, padx=8)
+            self.region_row.pack(anchor="w", pady=(0, 4))
+            self.text_row.pack(anchor="w", pady=(0, 2))
+        elif mode == "delay":
+            self.preview_frame.grid_forget()
+            self.delay_row.pack(anchor="w", pady=(0, 2))
+
+    def _clear_form(self):
+        self._loading_form = True
+        try:
+            self.name_var.set("")
+            self.mode_var.set(trigger_mode_label("image"))
+            self.win_var.set("Full Monitor")
+            self.input_method_var.set(
+                input_method_label(
+                    self.settings.get("default_input_method", "sendmessage_activate")
+                )
+            )
+            self.cooldown_var.set(str(self.settings.get("default_cooldown", 2.0)))
+            self.conf_var.set(
+                str(round(float(self.settings.get("default_confidence", 0.85)) * 100))
+            )
+            self.whole_screen_var.set(False)
+            self.text_var.set("")
+            self.delay_var.set("1.0")
+            self.loop_var.set(True)
+            self.loop_delay_var.set(str(self.settings.get("default_loop_delay", 0.5)))
+            self._refresh_preview(macro=None)
+            self._update_trigger_fields_visibility()
+            self._refresh_action_list()
+            self._update_selected_indicator()
+        finally:
+            self._loading_form = False
+
+    def _refresh_preview(self, macro=None):
+        """Render the macro's template image inside the detection section."""
+        info = "No image saved"
+        path = ""
+        macro = macro if macro is not None else self.current_macro
+        if macro is not None:
+            path = macro.trigger.template_path or ""
+        if not path:
+            self.preview_lbl.config(image="", text="No image", width=28, height=5)
+            self._preview_photo = None
+            self.preview_info.config(text=info)
+            return
+        try:
+            from PIL import Image, ImageTk
+            import cv2
+
+            img = cv2.imread(abs_path(path))
+            if img is None:
+                raise OSError("unreadable")
+            h, w = img.shape[:2]
+            rgb = cv2.cvtColor(img, cv2.COLOR_BGR2RGB)
+            pil = Image.fromarray(rgb)
+            max_w, max_h = 176, 88
+            ratio = min(1.0, max_w / float(w), max_h / float(h))
+            if ratio < 1.0:
+                pil = pil.resize((max(1, int(w * ratio)), max(1, int(h * ratio))), Image.LANCZOS)
+            self._preview_photo = ImageTk.PhotoImage(pil)
+            self.preview_lbl.config(image=self._preview_photo, text="", width=0, height=0)
+            self.preview_info.config(text=f"{os.path.basename(path)}\n{w}x{h}px")
+        except Exception:
+            self._preview_photo = None
+            self.preview_lbl.config(image="", text="Preview unavailable", width=28, height=5)
+            self.preview_info.config(text=info)
+
+    def _load_macro_to_form(self, m: Macro):
+        self._loading_form = True
+        try:
+            self.name_var.set(m.name)
+            self.mode_var.set(trigger_mode_label(m.trigger.mode))
+            self.win_var.set(m.trigger.target_window)
+            self.input_method_var.set(input_method_label(m.trigger.input_method))
+            self.cooldown_var.set(str(m.trigger.cooldown_seconds))
+            self.conf_var.set(str(round(m.trigger.confidence * 100)))
+            self.whole_screen_var.set(m.trigger.scan_whole_screen)
+            self.text_var.set(m.trigger.target_text)
+            self.delay_var.set(str(m.trigger.delay_seconds))
+            self.loop_var.set(m.trigger.loop_enabled)
+            self.loop_delay_var.set(str(m.trigger.loop_delay))
+            self._refresh_preview(macro=m)
+            self._update_trigger_fields_visibility()
+            self._refresh_action_list()
+            self._update_selected_indicator()
+        finally:
+            self._loading_form = False
+
+    def _sync_form_to_macro(self, silent: bool = False) -> bool:
+        if not self.current_macro:
+            return False
+        m = self.current_macro
+        old_name = m.name
+        new_name = self.name_var.get().strip() or m.name
+        if old_name != new_name and self.manager.is_enabled(old_name):
+            self.manager.stop(old_name)
+        if old_name != new_name and self.current_profile:
+            stats.rename_macro(self.current_profile.name, old_name, new_name)
+
+        m.name = new_name
+        m.trigger.mode = trigger_mode_key(self.mode_var.get())
+        previous_target = m.trigger.target_window
+        m.trigger.target_window = self.win_var.get()
+        if m.trigger.target_window and m.trigger.target_window != "Full Monitor":
+            if previous_target != m.trigger.target_window or m.trigger.window_size is None:
+                geo = ScreenCapture.window_client_geometry(m.trigger.target_window)
+                if geo is not None:
+                    m.trigger.window_size = (int(geo[2]), int(geo[3]))
+        else:
+            m.trigger.window_size = None
+        m.trigger.input_method = input_method_key(self.input_method_var.get())
+        m.trigger.scan_whole_screen = bool(self.whole_screen_var.get())
+        m.trigger.target_text = self.text_var.get()
+        m.trigger.loop_enabled = bool(self.loop_var.get())
+
+        try:
+            if self.cooldown_var.get().strip():
+                m.trigger.cooldown_seconds = float(self.cooldown_var.get())
+            if self.conf_var.get().strip():
+                m.trigger.confidence = max(0.0, min(1.0, float(self.conf_var.get()) / 100.0))
+            if self.delay_var.get().strip():
+                m.trigger.delay_seconds = float(self.delay_var.get())
+            if self.loop_delay_var.get().strip():
+                m.trigger.loop_delay = float(self.loop_delay_var.get())
+        except ValueError:
+            if not silent:
+                messagebox.showerror(
+                    "Invalid Number", "Check cooldown, confidence, delay, and loop delay values."
+                )
+            return False
+
+        self._refresh_macro_list()
+        self._update_selected_indicator()
+        self._mark_dirty(True)
+        return True
+
+    def _open_advanced(self):
+        if not self.current_macro or not self.current_profile:
+            return
+        if not self._sync_form_to_macro(silent=True):
+            return
+        self._push_undo()
+        dlg = TriggerAdvancedDialog(self, self.current_macro, self.current_profile.name)
+        self.wait_window(dlg)
+        if dlg.result:
+            self._load_macro_to_form(self.current_macro)
+            self._refresh_macro_list()
+            self._refresh_hotkeys()
+            self._mark_dirty(True)
+            self.log(f"Updated advanced trigger for '{self.current_macro.name}'.")
+
+    def _clear_region(self):
+        if not self.current_macro:
+            return
+        self._push_undo()
+        self.current_macro.trigger.region = None
+        self.current_macro.trigger.template_path = ""
+        self._load_macro_to_form(self.current_macro)
+        self._mark_dirty(True)
+
+    def _pick_region(self):
+        if not self.current_macro:
+            messagebox.showinfo("Select Macro", "Create or select a macro first.")
+            return
+        if not self.current_profile:
+            return
+        save_dir = abs_path(profile_asset_dir(self.current_profile.name))
+        res = self.snipper.snip(
+            save_prefix=self.current_macro.name.replace(" ", "_"), save_dir=save_dir
+        )
+        if res:
+            rect, path = res
+            self._push_undo()
+            target = self.win_var.get().strip()
+            if target and target != "Full Monitor":
+                geo = ScreenCapture.window_client_geometry(target)
+                if geo is not None:
+                    cx, cy, cw, ch = geo
+                    rx, ry, rw, rh = rect
+                    rect = (max(0, rx - cx), max(0, ry - cy), rw, rh)
+                    self.current_macro.trigger.window_size = (int(cw), int(ch))
+            self.current_macro.trigger.region = rect
+            self.current_macro.trigger.template_path = rel_path(path)
+            self._load_macro_to_form(self.current_macro)
+            self._mark_dirty(True)
+            self.log(f"Captured region {rect} -> {rel_path(path)}")
+
+    def _pick_window(self):
+        dlg = WindowPickerDialog(self)
+        self.wait_window(dlg)
+        if dlg.result:
+            self.win_var.set(dlg.result)
+            self.log(f"Target window set to '{dlg.result}'.")
+
+    def _window_origin(self) -> Optional[Tuple[int, int]]:
+        target = self.win_var.get().strip()
+        if not target or target == "Full Monitor":
+            return None
+        geo = ScreenCapture.window_client_geometry(target)
+        if geo is None:
+            return None
+        return int(geo[0]), int(geo[1])
