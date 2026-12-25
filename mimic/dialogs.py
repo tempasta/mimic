@@ -2,6 +2,7 @@
 match preview, health report and window picker."""
 
 import os
+import time
 import tkinter as tk
 from tkinter import ttk, filedialog
 
@@ -11,6 +12,7 @@ from typing import Any, Dict, List, Optional, Tuple
 import cv2
 
 from .capture import ScreenCapture
+from . import stats
 from .models import (
     ACTION_TYPES,
     Action,
@@ -695,6 +697,93 @@ class HealthDialog(tk.Toplevel):
         ttk.Button(self, text=button_text("✕", "Close"), command=self.destroy).pack(pady=10)
         apply_dark_titlebar(self)
         center_on_parent(self, 560, 320)
+
+
+class StatsDialog(tk.Toplevel):
+    """Proposal #14: per-macro run statistics for the current profile."""
+
+    def __init__(self, parent, profile_name: str, macros: List[Macro]):
+        super().__init__(parent)
+        self.configure(bg=PALETTE["bg"])
+        self.title(f"Run Statistics - {profile_name}")
+        self.geometry("620x360")
+        self.transient(parent)
+        self.grab_set()
+        self._profile_name = profile_name
+        self._macros = macros
+
+        self.tree = ttk.Treeview(
+            self,
+            columns=("name", "runs", "ok", "fail", "avg", "last"),
+            show="headings",
+            selectmode="none",
+        )
+        for col, text, width, anchor in (
+            ("name", "Macro", 200, "w"),
+            ("runs", "Runs", 60, "center"),
+            ("ok", "OK", 60, "center"),
+            ("fail", "Fail", 60, "center"),
+            ("avg", "Avg (s)", 70, "center"),
+            ("last", "Last Run", 80, "center"),
+        ):
+            self.tree.heading(col, text=text)
+            self.tree.column(col, width=width, anchor=anchor)
+        scroll = ttk.Scrollbar(self, orient=tk.VERTICAL, command=self.tree.yview)
+        self.tree.configure(yscrollcommand=scroll.set)
+        scroll.pack(side=tk.RIGHT, fill=tk.Y, padx=(0, 8), pady=8)
+        self.tree.pack(fill=tk.BOTH, expand=True, padx=8, pady=8)
+
+        btns = ttk.Frame(self)
+        btns.pack(fill=tk.X, padx=8, pady=(0, 10))
+        ttk.Button(btns, text=button_text("↻", "Refresh"), command=self._load).pack(
+            side=tk.LEFT, padx=2
+        )
+        ttk.Button(btns, text=button_text("⌫", "Reset Stats"), command=self._reset).pack(
+            side=tk.LEFT, padx=2
+        )
+        ttk.Button(btns, text=button_text("✕", "Close"), command=self.destroy).pack(
+            side=tk.RIGHT, padx=2
+        )
+
+        self._load()
+        apply_dark_titlebar(self)
+        center_on_parent(self, 620, 360)
+
+    @staticmethod
+    def _fmt_last(ts: float) -> str:
+        if not ts:
+            return "—"
+        delta = max(0.0, time.time() - ts)
+        if delta < 60:
+            return f"{int(delta)}s"
+        if delta < 3600:
+            return f"{int(delta // 60)}m"
+        if delta < 86400:
+            return f"{int(delta // 3600)}h"
+        return f"{int(delta // 86400)}d"
+
+    def _load(self):
+        snapshot = stats.counters().get(self._profile_name, {})
+        self.tree.delete(*self.tree.get_children())
+        for macro in self._macros:
+            entry = snapshot.get(macro.name, {})
+            runs = int(entry.get("runs", 0) or 0)
+            ok = int(entry.get("successes", 0) or 0)
+            fail = int(entry.get("failures", 0) or 0)
+            total = float(entry.get("total_seconds", 0.0) or 0.0)
+            avg = f"{total / runs:.2f}" if runs else "—"
+            last = self._fmt_last(float(entry.get("last_run", 0.0) or 0.0))
+            self.tree.insert("", tk.END, values=(macro.name, runs, ok, fail, avg, last))
+
+    def _reset(self):
+        if not messagebox.askyesno(
+            "Reset Stats",
+            f"Clear run statistics for profile '{self._profile_name}'?",
+            parent=self,
+        ):
+            return
+        stats.reset(self._profile_name)
+        self._load()
 
 
 class WindowPickerDialog(tk.Toplevel):

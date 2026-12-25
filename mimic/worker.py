@@ -28,6 +28,7 @@ try:
 except ImportError:
     HAS_WIN32 = False
 
+from . import stats
 from .capture import (
     CAPTURE_CACHE,
     ScreenCapture,
@@ -115,11 +116,19 @@ def _fallback_point(trigger: MacroTrigger) -> Tuple[int, int]:
 
 
 class MacroWorker:
-    def __init__(self, macro: Macro, log_callback, on_state_change, on_run=None):
+    def __init__(
+        self,
+        macro: Macro,
+        log_callback,
+        on_state_change,
+        on_run=None,
+        profile_name: str = "",
+    ):
         self.macro = macro
         self.log = log_callback
         self.on_state_change = on_state_change
         self.on_run = on_run
+        self.profile_name = profile_name
         self._stop_event = threading.Event()
         self._thread: Optional[threading.Thread] = None
         self._state_lock = threading.Lock()
@@ -817,8 +826,24 @@ class MacroWorker:
 
                 self._set_running_actions(True)
                 self.log(f"[{m.name}] RUN cycle #{iteration} ({len(m.actions)} action(s))...")
+                cycle_start = time.perf_counter()
                 try:
                     self._execute_actions(matched_pos, target_win, method)
+                except BaseException:
+                    stats.record_run(
+                        self.profile_name,
+                        m.name,
+                        ok=False,
+                        seconds=time.perf_counter() - cycle_start,
+                    )
+                    raise
+                else:
+                    stats.record_run(
+                        self.profile_name,
+                        m.name,
+                        ok=True,
+                        seconds=time.perf_counter() - cycle_start,
+                    )
                 finally:
                     self._set_running_actions(False)
 
@@ -866,12 +891,21 @@ class MacroWorker:
 
 
 class MacroRunnerManager:
-    def __init__(self, log_callback, on_state_change, on_run=None):
+    def __init__(self, log_callback, on_state_change, on_run=None, profile_provider=None):
         self.log = log_callback
         self.on_state_change = on_state_change
         self.on_run = on_run
+        self.profile_provider = profile_provider
         self.workers: Dict[str, MacroWorker] = {}
         self.last_run: Dict[str, float] = {}
+
+    def _current_profile_name(self) -> str:
+        if not self.profile_provider:
+            return ""
+        try:
+            return self.profile_provider() or ""
+        except Exception:
+            return ""
 
     def _new_worker(self, macro: Macro, once: bool = False) -> MacroWorker:
         macro_copy = Macro.from_dict(macro.to_dict())
@@ -880,6 +914,7 @@ class MacroRunnerManager:
             self.log,
             self.on_state_change,
             on_run=self._handle_run,
+            profile_name=self._current_profile_name(),
         )
 
     def _handle_run(self, name: str):

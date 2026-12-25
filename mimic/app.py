@@ -10,8 +10,14 @@ from tkinter import ttk, filedialog
 from .themed_dialogs import messagebox, simpledialog
 from typing import Any, Dict, List, Optional, Tuple
 
-from . import importexport, settings as settings_mod, storage
-from .capture import CAPTURE_CACHE, ScreenCapture, aspect_ratio_matches, set_match_options, set_multi_scale
+from . import importexport, settings as settings_mod, stats, storage
+from .capture import (
+    CAPTURE_CACHE,
+    ScreenCapture,
+    aspect_ratio_matches,
+    set_match_options,
+    set_multi_scale,
+)
 from .dialogs import (
     ActionEditorDialog,
     ExportDialog,
@@ -19,6 +25,7 @@ from .dialogs import (
     ImportDialog,
     MatchPreviewDialog,
     SettingsDialog,
+    StatsDialog,
     TriggerAdvancedDialog,
     WindowPickerDialog,
 )
@@ -129,7 +136,10 @@ class MacroApp(tk.Tk):
         self.current_macro: Optional[Macro] = None
 
         self.manager = MacroRunnerManager(
-            self.log, self._on_macro_state_change, on_run=self._on_macro_ran
+            self.log,
+            self._on_macro_state_change,
+            on_run=self._on_macro_ran,
+            profile_provider=self._current_profile_name,
         )
         self.snipper = RegionSelector(self)
         self.visualizer = ScanVisualizerOverlay(
@@ -323,6 +333,9 @@ class MacroApp(tk.Tk):
         ttk.Button(
             tools_btns, text=button_text("⚙", "App Settings"), command=self._open_settings
         ).pack(side=tk.LEFT, expand=True, fill=tk.X, padx=2)
+        ttk.Button(tools_btns, text=button_text("◔", "Run Stats"), command=self._show_stats).pack(
+            side=tk.LEFT, expand=True, fill=tk.X, padx=2
+        )
 
         divider(cmd_card).pack(fill=tk.X, pady=6)
         run_btns = ttk.Frame(cmd_card)
@@ -1110,6 +1123,7 @@ class MacroApp(tk.Tk):
             return
         self._push_undo()
         self.current_profile.name = new
+        stats.rename_profile(old, new)
         self._save_state()
         self._refresh_profile_list()
         self.log(f"Renamed profile '{old}' -> '{new}'.")
@@ -1124,6 +1138,7 @@ class MacroApp(tk.Tk):
             return
         self._push_undo()
         self.manager.stop_all()
+        stats.forget_profile(name)
         self.profiles = [p for p in self.profiles if p is not self.current_profile]
         if not self.profiles:
             self.profiles = [Profile(name="Default", macros=[])]
@@ -1295,6 +1310,8 @@ class MacroApp(tk.Tk):
             return
         self._push_undo()
         self.manager.stop(self.current_macro.name)
+        if self.current_profile:
+            stats.forget_macro(self.current_profile.name, self.current_macro.name)
         self.macros.remove(self.current_macro)
         self.current_macro = self.macros[0] if self.macros else None
         self._refresh_macro_list()
@@ -1380,6 +1397,8 @@ class MacroApp(tk.Tk):
         new_name = self.name_var.get().strip() or m.name
         if old_name != new_name and self.manager.is_enabled(old_name):
             self.manager.stop(old_name)
+        if old_name != new_name and self.current_profile:
+            stats.rename_macro(self.current_profile.name, old_name, new_name)
 
         m.name = new_name
         m.trigger.mode = trigger_mode_key(self.mode_var.get())
@@ -1692,6 +1711,15 @@ class MacroApp(tk.Tk):
         issues = self._health_issues(self.current_macro)
         HealthDialog(self, f"Health Check - {self.current_macro.name}", issues)
 
+    def _current_profile_name(self) -> str:
+        return self.current_profile.name if self.current_profile else ""
+
+    def _show_stats(self):
+        if not self.current_profile:
+            messagebox.showinfo("No Profile", "Select a profile first.", parent=self)
+            return
+        StatsDialog(self, self.current_profile.name, self.macros)
+
     def _cleanup_assets(self):
         if not self.current_profile:
             return
@@ -1813,4 +1841,5 @@ class MacroApp(tk.Tk):
         self.hotkeys.stop()
         self.visualizer.hide()
         self.manager.stop_all()
+        stats.flush()
         self.destroy()
