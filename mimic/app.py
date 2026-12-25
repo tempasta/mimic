@@ -11,7 +11,7 @@ from .themed_dialogs import messagebox, simpledialog
 from typing import Any, Dict, List, Optional, Tuple
 
 from . import importexport, settings as settings_mod, storage
-from .capture import CAPTURE_CACHE, ScreenCapture, aspect_ratio_matches, set_match_options
+from .capture import CAPTURE_CACHE, ScreenCapture, aspect_ratio_matches, set_match_options, set_multi_scale
 from .dialogs import (
     ActionEditorDialog,
     ExportDialog,
@@ -831,6 +831,7 @@ class MacroApp(tk.Tk):
 
     def _apply_settings(self, data: Dict[str, Any]):
         set_match_options(grayscale=bool(data.get("grayscale_matching", True)))
+        set_multi_scale(bool(data.get("multi_scale_matching", True)))
         try:
             interval = float(data.get("capture_interval", 0.12))
         except (TypeError, ValueError):

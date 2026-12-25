@@ -52,6 +52,25 @@ _TEMPLATE_LOCK = threading.Lock()
 # Global matching options (updated from the app's Settings dialog).
 MATCH_OPTIONS: Dict[str, bool] = {"grayscale": True}
 
+# P12: multi-scale template matching.  Off by default; the app enables it at
+# startup via ``set_multi_scale`` (settings key ``multi_scale_matching``).
+_MULTI_SCALE = False
+# Extra scales retried when the native-size template misses.  Bounded to two
+# extra passes so the worst case stays affordable at the ~0.12 s capture
+# interval; the native scale is always tried first and short-circuits.
+_MULTI_SCALE_FACTORS: Tuple[float, ...] = (0.9, 1.1)
+
+
+def set_multi_scale(enabled: bool) -> None:
+    """Enable/disable multi-scale template matching (read at match time)."""
+    global _MULTI_SCALE
+    _MULTI_SCALE = bool(enabled)
+
+
+def get_multi_scale() -> bool:
+    """Return whether multi-scale template matching is currently enabled."""
+    return _MULTI_SCALE
+
 
 def set_match_options(grayscale: bool = True) -> None:
     MATCH_OPTIONS["grayscale"] = bool(grayscale)
@@ -114,34 +133,35 @@ def load_template(path: str) -> Optional[np.ndarray]:
     return img
 
 
-def match_template(
-    screen_bgr: np.ndarray,
-    template_bgr: np.ndarray,
-    confidence: float = 0.85,
-    coarse: bool = True,
-    grayscale: Optional[bool] = None,
-) -> Optional[Tuple[int, int, float]]:
-    """Find *template_bgr* inside *screen_bgr*.
+def _resize_template(tpl: np.ndarray, factor: float) -> np.ndarray:
+    """Return *tpl* scaled by *factor* (template only; screen stays native).
 
-    Returns ``(x, y, score)`` in screen-relative pixels, or ``None`` when the
-    best score is below *confidence*.  Uses grayscale matching (unless disabled
-    in settings) with an optional half-resolution coarse pass followed by a
-    full-resolution refine (P3).
+    Shrinking uses INTER_AREA (avoids aliasing), enlarging INTER_LINEAR.
     """
-    if screen_bgr is None or template_bgr is None:
-        return None
-    th, tw = template_bgr.shape[:2]
-    sh, sw = screen_bgr.shape[:2]
+    th, tw = tpl.shape[:2]
+    nw = max(1, int(round(tw * factor)))
+    nh = max(1, int(round(th * factor)))
+    if nw == tw and nh == th:
+        return tpl
+    interp = cv2.INTER_AREA if factor < 1.0 else cv2.INTER_LINEAR
+    return cv2.resize(tpl, (nw, nh), interpolation=interp)
+
+
+def _match_single_scale(
+    screen: np.ndarray,
+    tpl: np.ndarray,
+    confidence: float,
+    coarse: bool,
+) -> Optional[Tuple[int, int, float]]:
+    """Single-scale match of *tpl* in *screen* (the pre-P12 behavior).
+
+    Coarse half-resolution pass on large screens followed by a full-res
+    refine (P3).  Coordinates are in *screen* (original image) space.
+    """
+    th, tw = tpl.shape[:2]
+    sh, sw = screen.shape[:2]
     if th < 1 or tw < 1 or sw < tw or sh < th:
         return None
-
-    use_gray = MATCH_OPTIONS.get("grayscale", True) if grayscale is None else bool(grayscale)
-    if use_gray:
-        screen = cv2.cvtColor(screen_bgr, cv2.COLOR_BGR2GRAY)
-        tpl = cv2.cvtColor(template_bgr, cv2.COLOR_BGR2GRAY)
-    else:
-        screen = screen_bgr
-        tpl = template_bgr
 
     if coarse and sw * sh > 400_000:
         scale = 0.5
@@ -182,6 +202,66 @@ def match_template(
     if max_val >= confidence:
         return (int(max_loc[0]), int(max_loc[1]), float(max_val))
     return None
+
+
+def _match_multi_scale(
+    screen: np.ndarray,
+    tpl: np.ndarray,
+    confidence: float,
+    coarse: bool,
+) -> Optional[Tuple[int, int, float]]:
+    """Try the native-size template first; on a miss, retry extra scales.
+
+    The best-scoring match among the attempted scales wins; returned
+    coordinates are always in the original screen's pixel space (only the
+    template is resized).
+    """
+    native = _match_single_scale(screen, tpl, confidence, coarse)
+    if native is not None:
+        return native
+    best: Optional[Tuple[int, int, float]] = None
+    for factor in _MULTI_SCALE_FACTORS:
+        m = _match_single_scale(screen, _resize_template(tpl, factor), confidence, coarse)
+        if m is not None and (best is None or m[2] > best[2]):
+            best = m
+    return best
+
+
+def match_template(
+    screen_bgr: np.ndarray,
+    template_bgr: np.ndarray,
+    confidence: float = 0.85,
+    coarse: bool = True,
+    grayscale: Optional[bool] = None,
+) -> Optional[Tuple[int, int, float]]:
+    """Find *template_bgr* inside *screen_bgr*.
+
+    Returns ``(x, y, score)`` in screen-relative pixels, or ``None`` when the
+    best score is below *confidence*.  Uses grayscale matching (unless disabled
+    in settings) with an optional half-resolution coarse pass followed by a
+    full-resolution refine (P3).  When multi-scale matching is enabled (P12),
+    a miss at the native size is retried with the template resized to a small
+    set of extra scales (see ``_MULTI_SCALE_FACTORS``); the best match across
+    the attempted scales wins and coordinates stay in screen space.
+    """
+    if screen_bgr is None or template_bgr is None:
+        return None
+    th, tw = template_bgr.shape[:2]
+    sh, sw = screen_bgr.shape[:2]
+    if th < 1 or tw < 1 or sw < tw or sh < th:
+        return None
+
+    use_gray = MATCH_OPTIONS.get("grayscale", True) if grayscale is None else bool(grayscale)
+    if use_gray:
+        screen = cv2.cvtColor(screen_bgr, cv2.COLOR_BGR2GRAY)
+        tpl = cv2.cvtColor(template_bgr, cv2.COLOR_BGR2GRAY)
+    else:
+        screen = screen_bgr
+        tpl = template_bgr
+
+    if _MULTI_SCALE:
+        return _match_multi_scale(screen, tpl, confidence, coarse)
+    return _match_single_scale(screen, tpl, confidence, coarse)
 
 
 class ScreenCapture:

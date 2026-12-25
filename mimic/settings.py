@@ -12,6 +12,7 @@ DEFAULTS: Dict[str, Any] = {
     "autosave_seconds": 20,
     # Global matching / macro defaults
     "grayscale_matching": True,
+    "multi_scale_matching": True,
     "capture_interval": 0.12,
     "default_confidence": 0.85,
     "default_input_method": "sendmessage_activate",
