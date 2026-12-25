@@ -1,6 +1,7 @@
 """Persistent application settings (window geometry, hotkeys, timers)."""
 
 import json
+import logging
 from typing import Any, Dict
 
 from .paths import SETTINGS_FILE, atomic_write_json, ensure_dirs
@@ -21,6 +22,8 @@ DEFAULTS: Dict[str, Any] = {
     "theme": "Default (Mimic)",
 }
 
+logger = logging.getLogger(__name__)
+
 
 def load_settings() -> Dict[str, Any]:
     data = dict(DEFAULTS)
@@ -30,7 +33,7 @@ def load_settings() -> Dict[str, Any]:
         if isinstance(stored, dict):
             data.update(stored)
     except Exception:
-        pass
+        logger.warning("Failed to load settings; using defaults", exc_info=True)
     return data
 
 
@@ -38,5 +41,5 @@ def save_settings(data: Dict[str, Any]) -> None:
     ensure_dirs()
     try:
         atomic_write_json(SETTINGS_FILE, data)
-    except OSError:
-        pass
+    except OSError as exc:
+        logger.warning("Failed to save settings: %s", exc)

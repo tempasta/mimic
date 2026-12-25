@@ -1,6 +1,7 @@
 """Loading and saving profile state to ``data/profiles.json``."""
 
 import json
+import logging
 import os
 import shutil
 from typing import List, Optional, Tuple
@@ -19,6 +20,8 @@ from .paths import (
 )
 
 STATE_VERSION = 1
+
+logger = logging.getLogger(__name__)
 
 
 def state_to_dict(profiles: List[Profile], active: str) -> dict:
@@ -67,8 +70,8 @@ def save_recovery(profiles: List[Profile], active: str) -> None:
     ensure_dirs()
     try:
         atomic_write_json(RECOVERY_FILE, state_to_dict(profiles, active))
-    except OSError:
-        pass
+    except OSError as exc:
+        logger.warning("Failed to write recovery snapshot: %s", exc)
 
 
 def load_recovery() -> Optional[Tuple[List[Profile], str]]:
@@ -85,6 +88,7 @@ def load_recovery() -> Optional[Tuple[List[Profile], str]]:
             active = profiles[0].name
         return profiles, active
     except Exception:
+        logger.warning("Failed to load recovery snapshot", exc_info=True)
         return None
 
 
@@ -100,8 +104,8 @@ def _backup_corrupt_state() -> None:
     try:
         if os.path.exists(PROFILES_FILE):
             shutil.copy2(PROFILES_FILE, PROFILES_FILE + ".bak")
-    except OSError:
-        pass
+    except OSError as exc:
+        logger.warning("Failed to back up corrupt state file: %s", exc)
 
 
 def load_state() -> Tuple[List[Profile], str]:
@@ -125,6 +129,7 @@ def load_state() -> Tuple[List[Profile], str]:
             active = profiles[0].name
         return profiles, active
     except Exception:
+        logger.warning("Failed to load profiles state", exc_info=True)
         # Never silently wipe user data: keep the corrupt file, and try the
         # crash-recovery snapshot before starting from an empty state.
         _backup_corrupt_state()

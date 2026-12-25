@@ -24,6 +24,7 @@ PROFILES_FILE = os.path.join(DATA_DIR, "profiles.json")
 SETTINGS_FILE = os.path.join(DATA_DIR, "settings.json")
 RECOVERY_FILE = os.path.join(DATA_DIR, "recovery.json")
 ASSETS_DIR = os.path.join(DATA_DIR, "assets")
+LOG_DIR = os.path.join(DATA_DIR, "logs")
 
 # Legacy single-file layout (pre-profiles) that can be migrated automatically.
 LEGACY_MACROS_FILE = os.path.join(BASE_DIR, "macros.json")

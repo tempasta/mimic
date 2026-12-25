@@ -6,6 +6,7 @@ action delays and single focus per cycle (P8), plus retry/wait action upgrades
 (U4), stop conditions (U14) and run-once / test-match helpers (U1).
 """
 
+import logging
 import os
 import random
 import re
@@ -38,6 +39,8 @@ from .capture import (
 from .input_dispatchers import BackgroundInputDispatcher, HardwareInputDispatcher
 from .models import Action, Macro, MacroTrigger
 from .paths import abs_path
+
+logger = logging.getLogger(__name__)
 
 pyautogui.FAILSAFE = True
 
@@ -241,6 +244,7 @@ class MacroWorker:
             view, base = self._view(trigger)
         except Exception as exc:
             self.log(f"[{self.macro.name}] Capture failed: {exc}")
+            logger.warning("[%s] Capture failed: %s", self.macro.name, exc)
             return None
 
         matches: List[Tuple[Tuple[int, int, float], Any]] = []
@@ -294,7 +298,8 @@ class MacroWorker:
 
         try:
             view, base = self._view(trigger)
-        except Exception:
+        except Exception as exc:
+            logger.warning("[%s] Capture failed during OCR: %s", self.macro.name, exc)
             return None
 
         gray = cv2.cvtColor(view, cv2.COLOR_BGR2GRAY)
@@ -307,6 +312,7 @@ class MacroWorker:
             data = pytesseract.image_to_data(gray, output_type=pytesseract.Output.DICT)
         except Exception as exc:
             self.log(f"[{self.macro.name}] OCR failed: {exc}")
+            logger.warning("[%s] OCR failed: %s", self.macro.name, exc)
             return None
 
         pattern = self._regex(target) if trigger.regex else None
@@ -671,6 +677,7 @@ class MacroWorker:
                 return True
         except Exception as exc:
             self.log(f"[{self.macro.name}]   System action failed: {exc}")
+            logger.warning("[%s] System action %s failed: %s", self.macro.name, act.type, exc)
             return False
         return False
 
@@ -700,7 +707,12 @@ class MacroWorker:
             try:
                 screen, origin = self._capture(m.trigger)
                 scale = scale_factors(m.trigger.window_size, (screen.shape[1], screen.shape[0]))
-            except Exception:
+            except Exception as exc:
+                logger.warning(
+                    "[%s] Capture failed; actions use absolute screen coordinates: %s",
+                    m.name,
+                    exc,
+                )
                 origin, scale = (0, 0), (1.0, 1.0)
 
         def to_screen(vx, vy):
@@ -710,7 +722,8 @@ class MacroWorker:
         if method == "shift_window_activate" and hwnd and HAS_WIN32:
             try:
                 saved_rect = win32gui.GetWindowRect(hwnd)
-            except Exception:
+            except Exception as exc:
+                logger.warning("[%s] Could not query window rect: %s", m.name, exc)
                 saved_rect = None
 
         try:
@@ -772,8 +785,8 @@ class MacroWorker:
             if saved_rect is not None and hwnd and HAS_WIN32:
                 try:
                     BackgroundInputDispatcher.restore_window_position(hwnd, saved_rect)
-                except Exception:
-                    pass
+                except Exception as exc:
+                    logger.warning("[%s] Window position restore failed: %s", m.name, exc)
 
     def _run_loop(self):
         m = self.macro
@@ -813,7 +826,7 @@ class MacroWorker:
                     try:
                         self.on_run(m.name)
                     except Exception:
-                        pass
+                        logger.exception("[%s] on_run callback failed.", m.name)
 
                 if self._stop_event.is_set():
                     break
@@ -838,6 +851,11 @@ class MacroWorker:
                     break
                 if not self._wait_with_stop(max(0.05, trig.loop_delay)):
                     break
+        except Exception:
+            # Daemon threads crash quietly by default; keep the traceback in
+            # the log file, then re-raise so the thread ends as before.
+            logger.exception("[%s] Run loop crashed.", m.name)
+            raise
         finally:
             self.cooldown_until = 0.0
             with self._state_lock:

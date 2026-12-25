@@ -24,6 +24,14 @@ def _acquire_single_instance() -> bool:
 
 
 def main() -> None:
+    # File logging must never prevent the app from starting.
+    try:
+        from mimic.logs import setup_logging
+
+        setup_logging()
+    except Exception:
+        pass
+
     set_dpi_awareness()
     if not _acquire_single_instance():
         try:
