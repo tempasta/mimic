@@ -89,3 +89,25 @@ def test_unique_names(data_dirs):
     assert importexport.unique_profile_name("A", existing) == "A (3)"
     assert importexport.unique_macro_name("New", existing) == "New"
     assert importexport.unique_profile_name("", []) == "Imported Profile"
+
+
+def test_export_schema_is_pinned(data_dirs):
+    """Guards the wire format: exports must stay readable by older releases.
+
+    If this test fails you are changing the MIMIC1 payload shape. Bump
+    FORMAT_VERSION and make decode_import keep accepting the old shape.
+    """
+    macro = make_macro("pin")
+    encoded = importexport.export_macro_b64(macro)
+    assert encoded.startswith("MIMIC1:")
+
+    raw = zlib.decompress(base64.b64decode(encoded[len(importexport.PREFIX):]))
+    payload = json.loads(raw.decode("utf-8"))
+    assert payload["format"] == "mimic"
+    assert payload["version"] == 1
+    assert payload["type"] == "macro"
+    assert set(payload.keys()) == {
+        "format", "version", "type", "name", "macros", "images", "image_map",
+    }
+    assert payload["macros"][0]["name"] == "pin"
+    assert importexport.FORMAT_VERSION == 1
