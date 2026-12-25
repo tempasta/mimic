@@ -4,7 +4,16 @@ Guidance for agents working in this repo.
 
 ## What this is
 
-Mimic is a Windows-only desktop app (Python 3.10+, Tkinter) for screen-detection macros. Entry point is `main.py`, which starts the single Tk app in `mimic/app.py`. There are **no tests, no lint/typecheck config** — verification means running the app on Windows and exercising the affected UI manually.
+Mimic is a Windows-only desktop app (Python 3.10+, Tkinter) for screen-detection macros. Entry point is `main.py`, which starts the single Tk app in `mimic/app.py`.
+
+## Verification
+
+```powershell
+python -m pytest          # tests/ covers models, paths, storage, settings, importexport
+python -m ruff check .    # lint (E501 ignored for legacy code — do not add long lines)
+```
+
+CI (`.github/workflows/ci.yml`) runs both on every push/PR. The pure-logic modules are unit-tested; the Tk UI and worker threads are not — changes there still mean running the app on Windows and exercising the affected screens manually.
 
 ## Running
 
