@@ -104,6 +104,22 @@ def decode_import(text: str) -> Dict[str, Any]:
     return payload
 
 
+def _remap_param_image_paths(
+    params: Dict[str, Any], image_map: Dict[str, str], key_to_path: Dict[str, str]
+) -> None:
+    """Re-point template paths inside an action's params at materialized images."""
+    for key in ("template_path", "scan_image"):
+        key_name = image_map.get(params.get(key))
+        if key_name and key_name in key_to_path:
+            params[key] = key_to_path[key_name]
+    for branch in ("then", "else"):
+        subs = params.get(branch)
+        if isinstance(subs, list):
+            for sub in subs:
+                if isinstance(sub, dict) and isinstance(sub.get("params"), dict):
+                    _remap_param_image_paths(sub["params"], image_map, key_to_path)
+
+
 def materialize_macros(profile_name: str, payload: Dict[str, Any]) -> List[Macro]:
     """Write embedded images into the profile asset folder and build macros."""
     dest_dir = profile_asset_dir(profile_name)
@@ -129,6 +145,9 @@ def materialize_macros(profile_name: str, payload: Dict[str, Any]) -> List[Macro
         key = image_map.get(original)
         if key and key in key_to_path:
             trigger["template_path"] = key_to_path[key]
+        for raw_action in data.get("actions", []):
+            if isinstance(raw_action, dict) and isinstance(raw_action.get("params"), dict):
+                _remap_param_image_paths(raw_action["params"], image_map, key_to_path)
         macros.append(Macro.from_dict(data))
     return macros
 

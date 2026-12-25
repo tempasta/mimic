@@ -1,6 +1,7 @@
 """Tests for mimic.models."""
 
 from mimic.models import (
+    ACTION_INFO,
     Action,
     Macro,
     MacroTrigger,
@@ -64,6 +65,35 @@ def test_action_summary():
     assert action.summary() == "Press key 'f'"
     action = Action(type="wait", params={"random": True, "random_min": 0.2, "random_max": 0.9})
     assert "random" in action.summary()
+
+
+def test_action_summary_condition():
+    action = Action(
+        type="condition",
+        params={
+            "check": "image",
+            "then": [{"type": "wait"}, {"type": "wait"}],
+            "else": [{"type": "wait"}],
+        },
+    )
+    assert action.summary() == "If image found → 2 steps (else 1)"
+    action = Action(type="condition", params={"check": "text", "then": [{"type": "wait"}]})
+    assert action.summary() == "If text found → 1 step"
+    action = Action(type="condition", params={})
+    assert action.summary() == "If image found → 0 steps"
+
+
+def test_action_summary_set_variable_and_capture_text():
+    action = Action(type="set_variable", params={"var": "score", "value": "42"})
+    assert action.summary() == "Set 'score' = 42"
+    action = Action(type="capture_text", params={"var": "out"})
+    assert action.summary() == "Capture text into 'out'"
+
+
+def test_new_action_types_in_action_info():
+    for action_type in ("condition", "set_variable", "capture_text"):
+        label, icon, color_key = ACTION_INFO[action_type]
+        assert label and icon and color_key == "action_system"
 
 
 def test_profile_round_trip():

@@ -29,6 +29,13 @@ except ImportError:
     HAS_WIN32 = False
 
 from . import stats
+from .actions_logic import (
+    MAX_CONDITION_DEPTH,
+    actions_from_raw,
+    branch_key,
+    evaluate_condition,
+    substitute_variables,
+)
 from .capture import (
     CAPTURE_CACHE,
     ScreenCapture,
@@ -140,6 +147,8 @@ class MacroWorker:
         self.cooldown_until: float = 0.0
         self._match_lock = threading.Lock()
         self._last_match: Optional[Tuple[Tuple[int, int, int, int], float, float]] = None
+        # Per-run variable scope (fresh for every action run, see _run_loop).
+        self._variables: Dict[str, str] = {}
 
     @property
     def is_enabled(self) -> bool:
@@ -705,7 +714,6 @@ class MacroWorker:
         if method == "sendinput" and hwnd:
             HardwareInputDispatcher.ensure_window_focused(hwnd)
         focus_each = method not in ("sendinput", "shift_window_activate")
-        mx, my = matched_pos
 
         # Window-relative action coordinates: convert stored coordinates into
         # screen space using the live capture origin, scaling if the window
@@ -736,66 +744,194 @@ class MacroWorker:
                 saved_rect = None
 
         try:
-            for idx, act in enumerate(m.actions, start=1):
-                if self._stop_event.is_set():
-                    break
-                while self._paused and not self._stop_event.is_set():
-                    time.sleep(0.05)
-
-                if act.type == "wait":
-                    if act.params.get("random"):
-                        lo = float(act.params.get("random_min", 0.1))
-                        hi = float(act.params.get("random_max", 1.0))
-                        secs = random.uniform(min(lo, hi), max(lo, hi))
-                    else:
-                        secs = float(act.params.get("seconds", 1.0))
-                    if not self._wait_with_stop(secs):
-                        break
-                    continue
-
-                if act.type in SYSTEM_ACTIONS:
-                    self.log(f"[{m.name}]   [{idx}/{len(m.actions)}] {act.summary()}")
-                    self._run_system_action(act, target_win)
-                    if not self._apply_action_delay(act):
-                        break
-                    continue
-
-                p = act.params
-                if p.get("x") is not None and p.get("y") is not None:
-                    x, y = to_screen(p.get("x"), p.get("y"))
-                else:
-                    x, y = mx, my
-
-                if act.type in ("mouse_click", "mouse_move", "mouse_down", "mouse_up") and p.get(
-                    "use_macro_image"
-                ):
-                    found_pos = self._locate_for_action(p, target_win)
-                    if found_pos is None:
-                        self.log(
-                            f"[{m.name}]   [{idx}/{len(m.actions)}] Macro image not found, skipping."
-                        )
-                        continue
-                    x = found_pos[0] + int(int(p.get("offset_x", 0)) * scale[0])
-                    y = found_pos[1] + int(int(p.get("offset_y", 0)) * scale[1])
-
-                self.log(f"[{m.name}]   [{idx}/{len(m.actions)}] ({method}) {act.summary()}")
-                self._dispatch_action(
-                    act, int(x), int(y), hwnd, method, focus=focus_each, origin=origin
-                )
-
-                wait_after = float(p.get("wait_after", 0.0) or 0.0)
-                if wait_after > 0:
-                    if not self._wait_with_stop(wait_after):
-                        break
-                elif m.trigger.action_delay > 0:
-                    if not self._wait_with_stop(m.trigger.action_delay):
-                        break
+            ctx = {
+                "matched_pos": matched_pos,
+                "target_win": target_win,
+                "method": method,
+                "hwnd": hwnd,
+                "focus_each": focus_each,
+                "origin": origin,
+                "scale": scale,
+                "to_screen": to_screen,
+            }
+            self._run_action_list(m.actions, ctx)
         finally:
             if saved_rect is not None and hwnd and HAS_WIN32:
                 try:
                     BackgroundInputDispatcher.restore_window_position(hwnd, saved_rect)
                 except Exception as exc:
                     logger.warning("[%s] Window position restore failed: %s", m.name, exc)
+
+    def _run_action_list(self, actions: List[Action], ctx: Dict[str, Any], depth: int = 0):
+        """Run a list of actions (top-level sequence or a condition branch)."""
+        total = len(actions)
+        for idx, act in enumerate(actions, start=1):
+            if self._stop_event.is_set():
+                break
+            while self._paused and not self._stop_event.is_set():
+                time.sleep(0.05)
+            if not self._run_single_action(act, idx, total, ctx, depth):
+                break
+
+    def _run_single_action(
+        self,
+        act: Action,
+        idx: int,
+        total: int,
+        ctx: Dict[str, Any],
+        depth: int = 0,
+    ) -> bool:
+        """Execute one action.  Returns False when the action loop must stop."""
+        m = self.macro
+        p = act.params
+
+        if act.type == "condition":
+            self._run_condition(act, ctx, depth)
+            return True
+
+        if act.type == "set_variable":
+            var = str(p.get("var") or "").strip()
+            if var:
+                value = substitute_variables(str(p.get("value", "")), self._variables)
+                self._variables[var] = value
+                self.log(f"[{m.name}]   [{idx}/{total}] Set '{var}' = {value}")
+            return True
+
+        if act.type == "capture_text":
+            self.log(f"[{m.name}]   [{idx}/{total}] {act.summary()}")
+            var = str(p.get("var") or "").strip()
+            if var:
+                text = self._capture_ocr_text()
+                self._variables[var] = text
+                self.log(f"[{m.name}]   Captured {len(text)} char(s) into '{var}'.")
+            return True
+
+        if act.type == "wait":
+            if act.params.get("random"):
+                lo = float(act.params.get("random_min", 0.1))
+                hi = float(act.params.get("random_max", 1.0))
+                secs = random.uniform(min(lo, hi), max(lo, hi))
+            else:
+                secs = float(act.params.get("seconds", 1.0))
+            return self._wait_with_stop(secs)
+
+        if act.type in SYSTEM_ACTIONS:
+            self.log(f"[{m.name}]   [{idx}/{total}] {act.summary()}")
+            self._run_system_action(act, ctx["target_win"])
+            return self._apply_action_delay(act)
+
+        if act.type == "key_write":
+            text = substitute_variables(str(p.get("text", "")), self._variables)
+            if text != p.get("text", ""):
+                act = Action(type=act.type, params={**p, "text": text})
+
+        x, y = ctx["matched_pos"]
+        if p.get("x") is not None and p.get("y") is not None:
+            x, y = ctx["to_screen"](p.get("x"), p.get("y"))
+
+        if act.type in ("mouse_click", "mouse_move", "mouse_down", "mouse_up") and p.get(
+            "use_macro_image"
+        ):
+            found_pos = self._locate_for_action(p, ctx["target_win"])
+            if found_pos is None:
+                self.log(f"[{m.name}]   [{idx}/{total}] Macro image not found, skipping.")
+                return True
+            x = found_pos[0] + int(int(p.get("offset_x", 0)) * ctx["scale"][0])
+            y = found_pos[1] + int(int(p.get("offset_y", 0)) * ctx["scale"][1])
+
+        self.log(f"[{m.name}]   [{idx}/{total}] ({ctx['method']}) {act.summary()}")
+        self._dispatch_action(
+            act,
+            int(x),
+            int(y),
+            ctx["hwnd"],
+            ctx["method"],
+            focus=ctx["focus_each"],
+            origin=ctx["origin"],
+        )
+
+        wait_after = float(p.get("wait_after", 0.0) or 0.0)
+        if wait_after > 0:
+            return self._wait_with_stop(wait_after)
+        if m.trigger.action_delay > 0:
+            return self._wait_with_stop(m.trigger.action_delay)
+        return True
+
+    # ------------------------------------------- conditions and variables
+    def _run_condition(self, act: Action, ctx: Dict[str, Any], depth: int):
+        """Evaluate a ``condition`` action and run the matching branch."""
+        m = self.macro
+        p = act.params
+        if depth >= MAX_CONDITION_DEPTH:
+            logger.warning(
+                "[%s] Condition nested deeper than %d levels; ignoring it.",
+                m.name,
+                MAX_CONDITION_DEPTH,
+            )
+            return
+        context = {
+            "template_path": m.trigger.template_path or "",
+            "confidence": m.trigger.confidence,
+        }
+        try:
+            found, _info = evaluate_condition(p, context, self._condition_finder)
+        except Exception as exc:
+            logger.warning("[%s] Condition check failed: %s", m.name, exc)
+            found = False
+        self.log(
+            f"[{m.name}]   Condition {'matched' if found else 'not matched'}; "
+            f"running '{branch_key(found)}' branch."
+        )
+        self._run_sub_actions(p.get(branch_key(found)), ctx, depth + 1)
+
+    def _run_sub_actions(self, raw_actions: Any, ctx: Dict[str, Any], depth: int):
+        """Convert raw sub-action dicts to Action objects and execute them."""
+        self._run_action_list(actions_from_raw(raw_actions), ctx, depth=depth)
+
+    def _condition_finder(self, check, template_path, target_text, confidence, context):
+        """Real screen lookup behind evaluate_condition (injectable in tests).
+
+        Returns ``(found, info)`` where info is the match tuple for image
+        checks or the recognized OCR text for text checks.
+        """
+        try:
+            view, _base = self._view(self.macro.trigger)
+        except Exception as exc:
+            logger.warning("[%s] Condition capture failed: %s", self.macro.name, exc)
+            return False, None
+        if check == "text":
+            text = self._ocr_view_text(view)
+            if not target_text:
+                return False, text
+            return (target_text.lower() in text.lower()), text
+        path = template_path or self.macro.trigger.template_path
+        template = self._template(path) if path else None
+        if template is None:
+            self.log(f"[{self.macro.name}] Condition template missing: {path or '(none)'}.")
+            return False, None
+        match = match_template(view, template, confidence)
+        return (match is not None), match
+
+    def _capture_ocr_text(self) -> str:
+        """OCR the macro's current view and return the recognized text."""
+        try:
+            view, _base = self._view(self.macro.trigger)
+        except Exception as exc:
+            logger.warning("[%s] Capture failed during text capture: %s", self.macro.name, exc)
+            return ""
+        return self._ocr_view_text(view)
+
+    def _ocr_view_text(self, view: "cv2.Mat") -> str:
+        """Run OCR over a captured view, mirroring find_text preprocessing."""
+        gray = cv2.cvtColor(view, cv2.COLOR_BGR2GRAY)
+        if gray.shape[1] < 400:
+            gray = cv2.resize(gray, None, fx=1.5, fy=1.5, interpolation=cv2.INTER_CUBIC)
+        try:
+            return pytesseract.image_to_string(gray) or ""
+        except Exception as exc:
+            self.log(f"[{self.macro.name}] OCR failed: {exc}")
+            logger.warning("[%s] OCR failed: %s", self.macro.name, exc)
+            return ""
 
     def _run_loop(self):
         m = self.macro
@@ -828,6 +964,7 @@ class MacroWorker:
                 self.log(f"[{m.name}] RUN cycle #{iteration} ({len(m.actions)} action(s))...")
                 cycle_start = time.perf_counter()
                 try:
+                    self._variables = {}  # fresh per-run variable scope
                     self._execute_actions(matched_pos, target_win, method)
                 except BaseException:
                     stats.record_run(

@@ -7,7 +7,7 @@ import zlib
 import pytest
 
 from mimic import importexport, paths
-from mimic.models import Macro, MacroTrigger, Profile
+from mimic.models import Action, Macro, MacroTrigger, Profile
 
 
 @pytest.fixture()
@@ -84,6 +84,77 @@ def test_decode_strips_legacy_prefix(data_dirs):
     payload["format"] = "universal-macro-creator"
     legacy = "UMC1:" + base64.b64encode(zlib.compress(json.dumps(payload).encode())).decode()
     assert importexport.decode_import(legacy)["type"] == "macro"
+
+
+def test_iter_image_paths_recurses_into_condition_branches():
+    from mimic.models import iter_image_paths
+
+    macro = Macro(
+        name="cond",
+        actions=[
+            Action(
+                type="condition",
+                params={
+                    "template_path": "data/assets/p/cond.png",
+                    "then": [
+                        {
+                            "type": "mouse_click",
+                            "params": {"x": 1, "scan_image": "data/assets/p/inner.png"},
+                        },
+                        {
+                            "type": "condition",
+                            "params": {
+                                "then": [
+                                    {
+                                        "type": "wait",
+                                        "params": {"template_path": "data/assets/p/deep.png"},
+                                    }
+                                ],
+                            },
+                        },
+                    ],
+                    "else": [{"type": "wait", "params": {"seconds": 1}}],
+                },
+            )
+        ],
+    )
+    paths_list = iter_image_paths([macro])
+    assert paths_list == [
+        "data/assets/p/cond.png",
+        "data/assets/p/inner.png",
+        "data/assets/p/deep.png",
+    ]
+
+
+def test_export_remaps_condition_template_paths(data_dirs, asset_file):
+    """A condition's custom template must be embedded and re-pointed on import."""
+    cond_rel = "data/assets/Game/cond.png"
+    (data_dirs / "data" / "assets" / "Game" / "cond.png").write_bytes(b"CONDDATA")
+    macro = Macro(
+        name="with_cond",
+        trigger=MacroTrigger(mode="image", template_path=asset_file),
+        actions=[
+            Action(
+                type="condition",
+                params={
+                    "check": "image",
+                    "template_path": cond_rel,
+                    "then": [{"type": "wait", "params": {"seconds": 1}}],
+                    "else": [],
+                },
+            )
+        ],
+    )
+    encoded = importexport.export_macro_b64(macro)
+    payload = importexport.decode_import(encoded)
+    # Both images were embedded.
+    assert len(payload["images"]) == 2
+
+    macros = importexport.materialize_macros("Fresh", payload)
+    cond_params = macros[0].actions[0].params
+    assert cond_params["template_path"] != cond_rel
+    with open(paths.abs_path(cond_params["template_path"]), "rb") as fh:
+        assert fh.read() == b"CONDDATA"
 
 
 def test_unique_names(data_dirs):

@@ -19,6 +19,9 @@ ACTION_INFO: Dict[str, Tuple[str, str, str]] = {
     "window_activate": ("Focus Window", "◱", "action_window"),
     "run_command": ("Run Command", "▶", "action_system"),
     "open_url": ("Open URL", "🌐", "action_system"),
+    "condition": ("If Condition", "⎇", "action_system"),
+    "set_variable": ("Set Variable", "{}", "action_system"),
+    "capture_text": ("Capture Text", "🔍", "action_system"),
 }
 
 ACTION_TYPES: List[str] = list(ACTION_INFO.keys())
@@ -142,6 +145,20 @@ class Action:
             base = f'Run command "{cmd[:40]}{"..." if len(cmd) > 40 else ""}"'
         elif self.type == "open_url":
             base = f"Open URL {p.get('url', '')}"
+        elif self.type == "condition":
+            check = "text" if str(p.get("check") or "") == "text" else "image"
+            raw_then = p.get("then")
+            raw_else = p.get("else")
+            then_n = len(raw_then) if isinstance(raw_then, (list, tuple)) else 0
+            else_n = len(raw_else) if isinstance(raw_else, (list, tuple)) else 0
+            steps = f"{then_n} step{'s' if then_n != 1 else ''}"
+            base = f"If {check} found → {steps}"
+            if else_n:
+                base += f" (else {else_n})"
+        elif self.type == "set_variable":
+            base = f"Set '{p.get('var', '')}' = {p.get('value', '')}"
+        elif self.type == "capture_text":
+            base = f"Capture text into '{p.get('var', '')}'"
         else:
             base = f"{self.type}: {p}"
         if p.get("use_macro_image") and self.type in (
@@ -258,6 +275,18 @@ class Profile:
         )
 
 
+def _iter_param_image_paths(params: Dict[str, Any], _add) -> None:
+    """Collect image paths from an action's params, recursing into condition branches."""
+    for key in ("template_path", "scan_image"):
+        _add(params.get(key))
+    for branch in ("then", "else"):
+        subs = params.get(branch)
+        if isinstance(subs, list):
+            for sub in subs:
+                if isinstance(sub, dict) and isinstance(sub.get("params"), dict):
+                    _iter_param_image_paths(sub["params"], _add)
+
+
 def iter_image_paths(macros: List[Macro]) -> List[str]:
     """Return every distinct template image path referenced by *macros*."""
     seen: List[str] = []
@@ -270,7 +299,5 @@ def iter_image_paths(macros: List[Macro]) -> List[str]:
         for path in macro.trigger.all_templates():
             _add(path)
         for action in macro.actions:
-            scan = action.params.get("scan_image")
-            if scan:
-                _add(scan)
+            _iter_param_image_paths(action.params, _add)
     return seen

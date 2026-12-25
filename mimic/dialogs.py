@@ -4,6 +4,7 @@ match preview, health report and window picker."""
 import os
 import time
 import tkinter as tk
+from dataclasses import asdict
 from tkinter import ttk, filedialog
 
 from .themed_dialogs import messagebox
@@ -13,6 +14,7 @@ import cv2
 
 from .capture import ScreenCapture
 from . import stats
+from .actions_logic import MAX_CONDITION_DEPTH, actions_from_raw
 from .models import (
     ACTION_TYPES,
     Action,
@@ -48,6 +50,7 @@ class ActionEditorDialog(tk.Toplevel):
         existing_action: Optional[Action] = None,
         macro_template_path: str = "",
         window_origin: Optional[Tuple[int, int]] = None,
+        depth: int = 0,
     ):
         super().__init__(parent)
         self.configure(bg=PALETTE["bg"])
@@ -59,6 +62,9 @@ class ActionEditorDialog(tk.Toplevel):
         self.existing_action = existing_action
         self.macro_template_path = macro_template_path or ""
         self._window_origin = window_origin
+        # Nesting depth for condition sub-action editors (mirrors the worker's
+        # executor limit so the UI never builds sequences it will ignore).
+        self._depth = max(0, int(depth or 0))
         self._random_var: Optional[tk.BooleanVar] = None
 
         dx = default_xy[0] if default_xy else 500
@@ -74,6 +80,8 @@ class ActionEditorDialog(tk.Toplevel):
         ttk.Label(self, text="Action Type:").grid(row=0, column=0, sticky="w", padx=8, pady=6)
         initial_type = existing_action.type if existing_action else "mouse_click"
         type_values = list(ACTION_TYPES)
+        if self._depth >= MAX_CONDITION_DEPTH and "condition" in type_values:
+            type_values.remove("condition")
         if initial_type not in type_values:
             type_values.insert(0, initial_type)
         self._type_labels = {action_label(t): t for t in type_values}
@@ -284,7 +292,7 @@ class ActionEditorDialog(tk.Toplevel):
                 1, "Wait after action (sec):", "wait_after", str(p.get("wait_after", 0))
             )
         elif t == "key_write":
-            self._add_entry(0, "Text to type:", "text", str(p.get("text", "")))
+            self._add_entry(0, "Text to type ({var} supported):", "text", str(p.get("text", "")))
             self._add_entry(1, "Char delay (sec):", "interval", str(p.get("interval", 0.02)))
             self._add_entry(
                 2, "Wait after action (sec):", "wait_after", str(p.get("wait_after", 0))
@@ -341,9 +349,133 @@ class ActionEditorDialog(tk.Toplevel):
             self._add_entry(
                 1, "Wait after action (sec):", "wait_after", str(p.get("wait_after", 0))
             )
+        elif t == "condition":
+            self._add_combo(0, "Check:", "check", ["image", "text"], str(p.get("check", "image")))
+            self._add_entry(1, "Confidence (%):", "confidence", self._confidence_text(p))
+            self._add_entry(
+                2,
+                "Text to find (check = text):",
+                "target_text",
+                str(p.get("target_text", "")),
+                width=28,
+            )
+            self._add_entry(
+                3,
+                "Template path (blank = macro image):",
+                "template_path",
+                str(p.get("template_path", "")),
+                width=28,
+            )
+            self._then_actions = actions_from_raw(p.get("then"))
+            self._else_actions = actions_from_raw(p.get("else"))
+            self._sub_listboxes: Dict[str, tk.Listbox] = {}
+            next_row = 4
+            for label_text, key in (
+                ("THEN steps (when found):", "then"),
+                ("ELSE steps (when missing):", "else"),
+            ):
+                ttk.Label(self.fields_frame, text=label_text).grid(
+                    row=next_row, column=0, columnspan=2, sticky="w", pady=(6, 0)
+                )
+                next_row += 1
+                lb = tk.Listbox(self.fields_frame, height=3)
+                style_listbox(lb)
+                lb.grid(row=next_row, column=0, columnspan=2, sticky="ew", pady=2)
+                self._sub_listboxes[key] = lb
+                next_row += 1
+                btns = ttk.Frame(self.fields_frame)
+                btns.grid(row=next_row, column=0, columnspan=2, sticky="ew", pady=(0, 2))
+                ttk.Button(
+                    btns,
+                    text=button_text("＋", "Add Step"),
+                    command=lambda k=key: self._add_sub_action(k),
+                ).pack(side=tk.LEFT, padx=2)
+                ttk.Button(
+                    btns,
+                    text=button_text("✎", "Edit Step"),
+                    command=lambda k=key: self._edit_sub_action(k),
+                ).pack(side=tk.LEFT, padx=2)
+                ttk.Button(
+                    btns,
+                    text=button_text("✕", "Remove Step"),
+                    command=lambda k=key: self._remove_sub_action(k),
+                ).pack(side=tk.LEFT, padx=2)
+                next_row += 1
+            self._refresh_sub_listboxes()
+        elif t == "set_variable":
+            self._add_entry(0, "Variable name:", "var", str(p.get("var", "")))
+            self._add_entry(1, "Value (may use {var}):", "value", str(p.get("value", "")), width=28)
+        elif t == "capture_text":
+            self._add_entry(0, "Variable name:", "var", str(p.get("var", "")))
+            self._add_entry(1, "OCR confidence (%):", "confidence", self._confidence_text(p))
 
         if getattr(self, "_ui_ready", False):
             self._resize_to_content()
+
+    # ------------------------------------------------- condition sub-actions
+    @staticmethod
+    def _confidence_text(p: Dict[str, Any]) -> str:
+        try:
+            return str(round(float(p.get("confidence", 0.85)) * 100))
+        except (TypeError, ValueError):
+            return "85"
+
+    def _sub_list(self, key: str) -> List[Action]:
+        attr = "_then_actions" if key == "then" else "_else_actions"
+        actions = getattr(self, attr, None)
+        if actions is None:
+            actions = []
+            setattr(self, attr, actions)
+        return actions
+
+    def _refresh_sub_listboxes(self):
+        for key, lb in (getattr(self, "_sub_listboxes", None) or {}).items():
+            lb.delete(0, tk.END)
+            for a in self._sub_list(key):
+                try:
+                    lb.insert(tk.END, a.summary())
+                except Exception:
+                    lb.insert(tk.END, str(getattr(a, "type", "?")))
+
+    def _after_sub_dialog(self, dlg: "ActionEditorDialog"):
+        if self.winfo_exists():
+            self.deiconify()
+            self.lift()
+            self.grab_set()
+        return dlg.result
+
+    def _add_sub_action(self, key: str):
+        dlg = ActionEditorDialog(self, depth=self._depth + 1)
+        self.wait_window(dlg)
+        result = self._after_sub_dialog(dlg)
+        if result:
+            self._sub_list(key).append(result)
+            self._refresh_sub_listboxes()
+
+    def _edit_sub_action(self, key: str):
+        lb = (getattr(self, "_sub_listboxes", None) or {}).get(key)
+        if lb is None or not lb.curselection():
+            return
+        idx = lb.curselection()[0]
+        actions = self._sub_list(key)
+        if not 0 <= idx < len(actions):
+            return
+        dlg = ActionEditorDialog(self, existing_action=actions[idx], depth=self._depth + 1)
+        self.wait_window(dlg)
+        result = self._after_sub_dialog(dlg)
+        if result:
+            actions[idx] = result
+            self._refresh_sub_listboxes()
+
+    def _remove_sub_action(self, key: str):
+        lb = (getattr(self, "_sub_listboxes", None) or {}).get(key)
+        if lb is None or not lb.curselection():
+            return
+        idx = lb.curselection()[0]
+        actions = self._sub_list(key)
+        if 0 <= idx < len(actions):
+            del actions[idx]
+            self._refresh_sub_listboxes()
 
     def _save(self):
         t = self._current_type()
@@ -368,6 +500,8 @@ class ActionEditorDialog(tk.Toplevel):
                     params[k] = int(val) if val != "" else 0
                 elif k == "scan_confidence":
                     params[k] = max(0.0, min(1.0, float(val) / 100.0)) if val != "" else 0.0
+                elif k == "confidence":
+                    params[k] = max(0.0, min(1.0, float(val) / 100.0)) if val != "" else 0.85
                 elif k in float_keys:
                     params[k] = float(val) if val != "" else 0.0
                 else:
@@ -411,6 +545,17 @@ class ActionEditorDialog(tk.Toplevel):
         for key in ("wait_after", "retry_timeout"):
             if not params.get(key):
                 params.pop(key, None)
+
+        if t == "condition":
+            params["then"] = [asdict(a) for a in getattr(self, "_then_actions", None) or []]
+            params["else"] = [asdict(a) for a in getattr(self, "_else_actions", None) or []]
+        else:
+            for key in ("then", "else", "check", "target_text", "template_path"):
+                params.pop(key, None)
+        if t not in ("condition", "capture_text"):
+            params.pop("confidence", None)
+        if t not in ("set_variable", "capture_text"):
+            params.pop("var", None)
 
         self.result = Action(type=t, params=params)
         self.destroy()
