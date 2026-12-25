@@ -395,9 +395,7 @@ class ScreenCapture:
                 if geo is not None:
                     cx, cy, cw, ch = geo
                     try:
-                        pil_img = ImageGrab.grab(
-                            bbox=(cx, cy, cx + cw, cy + ch), all_screens=True
-                        )
+                        pil_img = ImageGrab.grab(bbox=(cx, cy, cx + cw, cy + ch), all_screens=True)
                         bgr = cv2.cvtColor(np.array(pil_img), cv2.COLOR_RGB2BGR)
                         return bgr, (cx, cy)
                     except Exception:

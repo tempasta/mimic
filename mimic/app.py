@@ -84,8 +84,15 @@ class ToolTip:
         self.tip.wm_overrideredirect(True)
         self.tip.wm_geometry(f"+{x}+{y}")
         tk.Label(
-            self.tip, text=self.text, bg=PALETTE["surface2"], fg=PALETTE["text"],
-            relief="solid", borderwidth=1, padx=6, pady=3, font=("Segoe UI", 8),
+            self.tip,
+            text=self.text,
+            bg=PALETTE["surface2"],
+            fg=PALETTE["text"],
+            relief="solid",
+            borderwidth=1,
+            padx=6,
+            pady=3,
+            font=("Segoe UI", 8),
         ).pack()
 
     def _hide(self, _e=None):
@@ -161,31 +168,47 @@ class MacroApp(tk.Tk):
         profile_card.pack(fill=tk.X, pady=(0, 6))
 
         self.profile_var = tk.StringVar()
-        self.profile_cb = ttk.Combobox(profile_card, textvariable=self.profile_var, state="readonly")
+        self.profile_cb = ttk.Combobox(
+            profile_card, textvariable=self.profile_var, state="readonly"
+        )
         self.profile_cb.pack(fill=tk.X)
         self.profile_cb.bind("<<ComboboxSelected>>", self._on_profile_changed)
 
         pbtns = ttk.Frame(profile_card)
         pbtns.pack(fill=tk.X, pady=(6, 2))
-        ttk.Button(pbtns, text=button_text("＋", "New"), command=self._new_profile).pack(side=tk.LEFT, expand=True, fill=tk.X, padx=2)
-        ttk.Button(pbtns, text=button_text("✎", "Rename"), command=self._rename_profile).pack(side=tk.LEFT, expand=True, fill=tk.X, padx=2)
-        ttk.Button(pbtns, text=button_text("✕", "Delete"), command=self._delete_profile).pack(side=tk.LEFT, expand=True, fill=tk.X, padx=2)
+        ttk.Button(pbtns, text=button_text("＋", "New"), command=self._new_profile).pack(
+            side=tk.LEFT, expand=True, fill=tk.X, padx=2
+        )
+        ttk.Button(pbtns, text=button_text("✎", "Rename"), command=self._rename_profile).pack(
+            side=tk.LEFT, expand=True, fill=tk.X, padx=2
+        )
+        ttk.Button(pbtns, text=button_text("✕", "Delete"), command=self._delete_profile).pack(
+            side=tk.LEFT, expand=True, fill=tk.X, padx=2
+        )
 
         divider(profile_card).pack(fill=tk.X, pady=6)
 
         iobtns = ttk.Frame(profile_card)
         iobtns.pack(fill=tk.X, pady=(3, 0))
-        ttk.Button(iobtns, text=button_text("⬇", "Import (Base64)"), command=self._import_base64).pack(side=tk.LEFT, expand=True, fill=tk.X, padx=2)
-        ttk.Button(iobtns, text=button_text("⬇", "Import .txt"), command=self._import_file).pack(side=tk.LEFT, expand=True, fill=tk.X, padx=2)
+        ttk.Button(
+            iobtns, text=button_text("⬇", "Import (Base64)"), command=self._import_base64
+        ).pack(side=tk.LEFT, expand=True, fill=tk.X, padx=2)
+        ttk.Button(iobtns, text=button_text("⬇", "Import .txt"), command=self._import_file).pack(
+            side=tk.LEFT, expand=True, fill=tk.X, padx=2
+        )
 
         iobtns2 = ttk.Frame(profile_card)
         iobtns2.pack(fill=tk.X, pady=(3, 0))
-        ttk.Button(iobtns2, text=button_text("⬆", "Export Profile"), command=self._export_profile).pack(side=tk.LEFT, expand=True, fill=tk.X, padx=2)
-        ttk.Button(iobtns2, text=button_text("⬆", "Export Macro"), command=self._export_macro).pack(side=tk.LEFT, expand=True, fill=tk.X, padx=2)
-
-        ttk.Button(profile_card, text=button_text("⌫", "Clean Unused Images"), command=self._cleanup_assets).pack(
-            fill=tk.X, padx=2, pady=(6, 0)
+        ttk.Button(
+            iobtns2, text=button_text("⬆", "Export Profile"), command=self._export_profile
+        ).pack(side=tk.LEFT, expand=True, fill=tk.X, padx=2)
+        ttk.Button(iobtns2, text=button_text("⬆", "Export Macro"), command=self._export_macro).pack(
+            side=tk.LEFT, expand=True, fill=tk.X, padx=2
         )
+
+        ttk.Button(
+            profile_card, text=button_text("⌫", "Clean Unused Images"), command=self._cleanup_assets
+        ).pack(fill=tk.X, padx=2, pady=(6, 0))
 
         # search_row = ttk.Frame(left)
         # search_row.pack(fill=tk.X, pady=(2, 2))
@@ -217,9 +240,15 @@ class MacroApp(tk.Tk):
             self.macro_tree.heading(col, text=text)
             self.macro_tree.column(col, width=width, anchor=anchor)
 
-        self.macro_tree.tag_configure("running", foreground=PALETTE["success_fg"], background=PALETTE["success_bg"])
-        self.macro_tree.tag_configure("armed", foreground=PALETTE["armed_fg"], background=PALETTE["armed_bg"])
-        self.macro_tree.tag_configure("cooldown", foreground=PALETTE["warning_fg"], background=PALETTE["warning_bg"])
+        self.macro_tree.tag_configure(
+            "running", foreground=PALETTE["success_fg"], background=PALETTE["success_bg"]
+        )
+        self.macro_tree.tag_configure(
+            "armed", foreground=PALETTE["armed_fg"], background=PALETTE["armed_bg"]
+        )
+        self.macro_tree.tag_configure(
+            "cooldown", foreground=PALETTE["warning_fg"], background=PALETTE["warning_bg"]
+        )
         self.macro_tree.tag_configure("stopped", foreground=PALETTE["muted"])
         self.macro_tree.tag_configure("disabled", foreground="#5b6675")
 
@@ -238,12 +267,18 @@ class MacroApp(tk.Tk):
         toggle_card.pack(fill=tk.X, pady=(4, 6))
 
         self.status_indicator_lbl = tk.Label(
-            toggle_card, text="● OFF", fg=PALETTE["muted"], bg=PALETTE["bg"],
-            font=("Segoe UI", 10, "bold"), anchor="w",
+            toggle_card,
+            text="● OFF",
+            fg=PALETTE["muted"],
+            bg=PALETTE["bg"],
+            font=("Segoe UI", 10, "bold"),
+            anchor="w",
         )
         self.status_indicator_lbl.pack(side=tk.LEFT, padx=4)
 
-        self.toggle_btn = ttk.Button(toggle_card, text=button_text("▶", "Start Macro"), command=self._toggle_selected)
+        self.toggle_btn = ttk.Button(
+            toggle_card, text=button_text("▶", "Start Macro"), command=self._toggle_selected
+        )
         self.toggle_btn.pack(side=tk.RIGHT, padx=4)
 
         cmd_card = ttk.LabelFrame(left, text="Commands", padding=6)
@@ -251,32 +286,56 @@ class MacroApp(tk.Tk):
 
         m_btns = ttk.Frame(cmd_card)
         m_btns.pack(fill=tk.X, pady=(2, 0))
-        ttk.Button(m_btns, text=button_text("＋", "New"), command=self._new_macro).pack(side=tk.LEFT, expand=True, fill=tk.X, padx=2)
-        ttk.Button(m_btns, text=button_text("⧉", "Duplicate"), command=self._duplicate_macro).pack(side=tk.LEFT, expand=True, fill=tk.X, padx=2)
-        ttk.Button(m_btns, text=button_text("✕", "Delete"), command=self._delete_macro).pack(side=tk.LEFT, expand=True, fill=tk.X, padx=2)
-        ttk.Button(m_btns, text=button_text("✓", "Save All"), command=self._save_macros).pack(side=tk.LEFT, expand=True, fill=tk.X, padx=2)
+        ttk.Button(m_btns, text=button_text("＋", "New"), command=self._new_macro).pack(
+            side=tk.LEFT, expand=True, fill=tk.X, padx=2
+        )
+        ttk.Button(m_btns, text=button_text("⧉", "Duplicate"), command=self._duplicate_macro).pack(
+            side=tk.LEFT, expand=True, fill=tk.X, padx=2
+        )
+        ttk.Button(m_btns, text=button_text("✕", "Delete"), command=self._delete_macro).pack(
+            side=tk.LEFT, expand=True, fill=tk.X, padx=2
+        )
+        ttk.Button(m_btns, text=button_text("✓", "Save All"), command=self._save_macros).pack(
+            side=tk.LEFT, expand=True, fill=tk.X, padx=2
+        )
 
         extra_btns = ttk.Frame(cmd_card)
         extra_btns.pack(fill=tk.X, pady=(3, 0))
-        ttk.Button(extra_btns, text=button_text("▶", "Run Once"), command=self._run_once_selected).pack(side=tk.LEFT, expand=True, fill=tk.X, padx=2)
-        ttk.Button(extra_btns, text=button_text("⌖", "Test Match"), command=self._test_match).pack(side=tk.LEFT, expand=True, fill=tk.X, padx=2)
-        ttk.Button(extra_btns, text=button_text("✚", "Health Check"), command=self._health_check).pack(side=tk.LEFT, expand=True, fill=tk.X, padx=2)
+        ttk.Button(
+            extra_btns, text=button_text("▶", "Run Once"), command=self._run_once_selected
+        ).pack(side=tk.LEFT, expand=True, fill=tk.X, padx=2)
+        ttk.Button(extra_btns, text=button_text("⌖", "Test Match"), command=self._test_match).pack(
+            side=tk.LEFT, expand=True, fill=tk.X, padx=2
+        )
+        ttk.Button(
+            extra_btns, text=button_text("✚", "Health Check"), command=self._health_check
+        ).pack(side=tk.LEFT, expand=True, fill=tk.X, padx=2)
 
         divider(cmd_card).pack(fill=tk.X, pady=6)
         tools_btns = ttk.Frame(cmd_card)
         tools_btns.pack(fill=tk.X, pady=(2, 0))
-        self.viz_btn = ttk.Button(tools_btns, text=button_text("◉", "Show Scan Visualizer"), command=self._toggle_visualizer)
-        self.viz_btn.pack(side=tk.LEFT, expand=True, fill=tk.X, padx=2)
-        ttk.Button(tools_btns, text=button_text("⚙", "App Settings"), command=self._open_settings).pack(
-            side=tk.LEFT, expand=True, fill=tk.X, padx=2
+        self.viz_btn = ttk.Button(
+            tools_btns,
+            text=button_text("◉", "Show Scan Visualizer"),
+            command=self._toggle_visualizer,
         )
+        self.viz_btn.pack(side=tk.LEFT, expand=True, fill=tk.X, padx=2)
+        ttk.Button(
+            tools_btns, text=button_text("⚙", "App Settings"), command=self._open_settings
+        ).pack(side=tk.LEFT, expand=True, fill=tk.X, padx=2)
 
         divider(cmd_card).pack(fill=tk.X, pady=6)
         run_btns = ttk.Frame(cmd_card)
         run_btns.pack(fill=tk.X, pady=(2, 0))
-        ttk.Button(run_btns, text=button_text("▶", "Start All"), command=self._start_all).pack(side=tk.LEFT, expand=True, fill=tk.X, padx=(2, 2))
-        ttk.Button(run_btns, text=button_text("■", "Stop All"), command=self._stop_all).pack(side=tk.LEFT, expand=True, fill=tk.X, padx=2)
-        ttk.Button(run_btns, text=button_text("‖", "Pause All"), command=self._toggle_pause_all).pack(side=tk.LEFT, expand=True, fill=tk.X, padx=(2, 2))
+        ttk.Button(run_btns, text=button_text("▶", "Start All"), command=self._start_all).pack(
+            side=tk.LEFT, expand=True, fill=tk.X, padx=(2, 2)
+        )
+        ttk.Button(run_btns, text=button_text("■", "Stop All"), command=self._stop_all).pack(
+            side=tk.LEFT, expand=True, fill=tk.X, padx=2
+        )
+        ttk.Button(
+            run_btns, text=button_text("‖", "Pause All"), command=self._toggle_pause_all
+        ).pack(side=tk.LEFT, expand=True, fill=tk.X, padx=(2, 2))
 
         right = ttk.Frame(self)
         right.pack(side=tk.RIGHT, fill=tk.BOTH, expand=True, padx=8, pady=8)
@@ -288,14 +347,18 @@ class MacroApp(tk.Tk):
         header.pack(fill=tk.X)
         ttk.Label(header, text="Macro Name:").grid(row=0, column=0, sticky="w")
         self.name_var = tk.StringVar()
-        ttk.Entry(header, textvariable=self.name_var, width=28).grid(row=0, column=1, sticky="w", padx=4)
+        ttk.Entry(header, textvariable=self.name_var, width=28).grid(
+            row=0, column=1, sticky="w", padx=4
+        )
 
         ttk.Label(header, text="Trigger Type:").grid(row=0, column=2, sticky="w", padx=(14, 0))
         self.mode_var = tk.StringVar(value=trigger_mode_label("image"))
         mode_cb = ttk.Combobox(
-            header, textvariable=self.mode_var,
+            header,
+            textvariable=self.mode_var,
             values=trigger_mode_labels(),
-            state="readonly", width=15,
+            state="readonly",
+            width=15,
         )
         mode_cb.grid(row=0, column=3, sticky="w", padx=4)
         mode_cb.bind("<<ComboboxSelected>>", lambda _e: self._on_trigger_mode_changed())
@@ -305,13 +368,19 @@ class MacroApp(tk.Tk):
 
         ttk.Label(det_box, text="Scan target").grid(row=0, column=0, sticky="w", pady=(0, 4))
         self.win_var = tk.StringVar(value="Full Monitor")
-        self.win_cb = ttk.Combobox(det_box, textvariable=self.win_var, values=ScreenCapture.list_windows(), width=26)
+        self.win_cb = ttk.Combobox(
+            det_box, textvariable=self.win_var, values=ScreenCapture.list_windows(), width=26
+        )
         self.win_cb.grid(row=0, column=1, sticky="w", padx=(8, 4), pady=(0, 4))
         win_btns = ttk.Frame(det_box)
         win_btns.grid(row=0, column=2, columnspan=2, sticky="w", pady=(0, 4))
-        refresh_btn = ttk.Button(win_btns, text=button_text("↻", "Refresh"), width=10, command=self._refresh_windows)
+        refresh_btn = ttk.Button(
+            win_btns, text=button_text("↻", "Refresh"), width=10, command=self._refresh_windows
+        )
         refresh_btn.pack(side=tk.LEFT)
-        pick_btn = ttk.Button(win_btns, text=button_text("⌖", "Pick..."), width=10, command=self._pick_window)
+        pick_btn = ttk.Button(
+            win_btns, text=button_text("⌖", "Pick..."), width=10, command=self._pick_window
+        )
         pick_btn.pack(side=tk.LEFT, padx=4)
         ToolTip(refresh_btn, "Reload the list of open windows")
         ToolTip(pick_btn, "Click a window on screen to use it as the scan target")
@@ -322,7 +391,8 @@ class MacroApp(tk.Tk):
             det_box,
             textvariable=self.input_method_var,
             values=input_method_labels(),
-            state="readonly", width=26,
+            state="readonly",
+            width=26,
         )
         input_cb.grid(row=1, column=1, sticky="w", padx=(8, 4), pady=(0, 4))
         ToolTip(input_cb, "How mouse/keyboard actions are sent to the target window")
@@ -339,11 +409,17 @@ class MacroApp(tk.Tk):
         self.controls_col.grid(row=0, column=0, sticky="nw")
 
         self.region_row = ttk.Frame(self.controls_col)
-        self.snip_btn = ttk.Button(self.region_row, text=button_text("⬚", "Save Region"), command=self._pick_region)
-        self.clear_region_btn = ttk.Button(self.region_row, text=button_text("⌫", "Clear"), command=self._clear_region)
+        self.snip_btn = ttk.Button(
+            self.region_row, text=button_text("⬚", "Save Region"), command=self._pick_region
+        )
+        self.clear_region_btn = ttk.Button(
+            self.region_row, text=button_text("⌫", "Clear"), command=self._clear_region
+        )
         self.whole_screen_var = tk.BooleanVar(value=False)
         self.whole_screen_cb = ttk.Checkbutton(
-            self.region_row, text="Whole screen", variable=self.whole_screen_var,
+            self.region_row,
+            text="Whole screen",
+            variable=self.whole_screen_var,
         )
 
         # Label+entry pairs live in their own frames so they stay adjacent.
@@ -376,7 +452,9 @@ class MacroApp(tk.Tk):
 
         self.preview_frame = ttk.LabelFrame(self.dynamic_trig_frame, text="Template", padding=4)
         self.preview_frame.grid(row=0, column=1, sticky="ne", padx=(16, 0))
-        self.preview_lbl = tk.Label(self.preview_frame, bg=PALETTE["input_bg"], fg=PALETTE["muted"], width=24, height=3)
+        self.preview_lbl = tk.Label(
+            self.preview_frame, bg=PALETTE["input_bg"], fg=PALETTE["muted"], width=24, height=3
+        )
         self.preview_lbl.pack(side=tk.LEFT)
         self.preview_info = ttk.Label(self.preview_frame, text="No image saved", justify="left")
         self.preview_info.pack(side=tk.LEFT, padx=(8, 2), anchor="n")
@@ -398,7 +476,9 @@ class MacroApp(tk.Tk):
         cooldown_entry.grid(row=0, column=1, sticky="w", padx=(8, 0), pady=(0, 8))
         ToolTip(cooldown_entry, "Minimum time between two successful runs")
 
-        ttk.Label(timing_box, text="Loop delay (s)").grid(row=0, column=2, sticky="w", padx=(24, 0), pady=(0, 8))
+        ttk.Label(timing_box, text="Loop delay (s)").grid(
+            row=0, column=2, sticky="w", padx=(24, 0), pady=(0, 8)
+        )
         self.loop_delay_var = tk.StringVar(value="0.5")
         loop_delay_entry = ttk.Entry(timing_box, textvariable=self.loop_delay_var, width=10)
         loop_delay_entry.grid(row=0, column=3, sticky="w", padx=(8, 0), pady=(0, 8))
@@ -411,7 +491,9 @@ class MacroApp(tk.Tk):
 
         adv_row = ttk.Frame(trig_box)
         adv_row.pack(fill=tk.X, pady=(8, 0))
-        adv_btn = ttk.Button(adv_row, text=button_text("⚙", "Advanced Trigger..."), command=self._open_advanced)
+        adv_btn = ttk.Button(
+            adv_row, text=button_text("⚙", "Advanced Trigger..."), command=self._open_advanced
+        )
         adv_btn.pack(side=tk.RIGHT)
         ToolTip(adv_btn, "Multiple templates, regex, fire-once, hotkey, stop conditions")
 
@@ -432,7 +514,9 @@ class MacroApp(tk.Tk):
             ("⎘ Copy", self._copy_action),
             ("⎗ Paste", self._paste_action),
         ):
-            ttk.Button(a_btns, text=label, command=cmd).pack(side=tk.LEFT, expand=True, fill=tk.X, padx=1)
+            ttk.Button(a_btns, text=label, command=cmd).pack(
+                side=tk.LEFT, expand=True, fill=tk.X, padx=1
+            )
 
         self.action_listbox = tk.Listbox(act_box, height=4)
         style_listbox(self.action_listbox, font=("Consolas", 9))
@@ -449,8 +533,11 @@ class MacroApp(tk.Tk):
         ttk.Label(log_bar, text="Level:").pack(side=tk.LEFT)
         self.log_level_var = tk.StringVar(value="All")
         lvl_cb = ttk.Combobox(
-            log_bar, textvariable=self.log_level_var,
-            values=["All", "Info", "Success", "Warning", "Error"], state="readonly", width=9,
+            log_bar,
+            textvariable=self.log_level_var,
+            values=["All", "Info", "Success", "Warning", "Error"],
+            state="readonly",
+            width=9,
         )
         lvl_cb.pack(side=tk.LEFT, padx=4)
         lvl_cb.bind("<<ComboboxSelected>>", lambda _e: self._render_log())
@@ -458,13 +545,19 @@ class MacroApp(tk.Tk):
         self.log_search_var = tk.StringVar()
         self.log_search_var.trace_add("write", lambda *_a: self._render_log())
         ttk.Entry(log_bar, textvariable=self.log_search_var, width=20).pack(side=tk.LEFT, padx=4)
-        ttk.Button(log_bar, text=button_text("⌫", "Clear"), command=self._clear_log).pack(side=tk.RIGHT, padx=2)
-        ttk.Button(log_bar, text=button_text("⤓", "Save Log..."), command=self._save_log).pack(side=tk.RIGHT, padx=2)
+        ttk.Button(log_bar, text=button_text("⌫", "Clear"), command=self._clear_log).pack(
+            side=tk.RIGHT, padx=2
+        )
+        ttk.Button(log_bar, text=button_text("⤓", "Save Log..."), command=self._save_log).pack(
+            side=tk.RIGHT, padx=2
+        )
         self.log_text = tk.Text(log_box, height=6, state=tk.DISABLED, wrap=tk.WORD)
         style_text(self.log_text, font=("Consolas", 9))
         self.log_text.configure(bg=PALETTE["log_bg"], padx=8, pady=6, spacing1=1, spacing3=1)
         self.log_text.tag_configure("time", foreground=PALETTE["muted"])
-        self.log_text.tag_configure("macro", foreground=PALETTE["accent_soft"], font=("Consolas", 9, "bold"))
+        self.log_text.tag_configure(
+            "macro", foreground=PALETTE["accent_soft"], font=("Consolas", 9, "bold")
+        )
         self.log_text.tag_configure("error", foreground=PALETTE["danger"])
         self.log_text.tag_configure("warning", foreground=PALETTE["warning"])
         self.log_text.tag_configure("success", foreground=PALETTE["success"])
@@ -611,23 +704,35 @@ class MacroApp(tk.Tk):
         selected_idx = None
         if self.current_macro and self.current_macro in self.macros:
             selected_idx = self.macros.index(self.current_macro)
-        query = self.macro_filter_var.get().strip().lower() if hasattr(self, "macro_filter_var") else ""
+        query = (
+            self.macro_filter_var.get().strip().lower() if hasattr(self, "macro_filter_var") else ""
+        )
 
         for item in self.macro_tree.get_children():
             self.macro_tree.delete(item)
 
         for idx, m in enumerate(self.macros):
-            if query and query not in m.name.lower() and query not in trigger_mode_label(m.trigger.mode).lower():
+            if (
+                query
+                and query not in m.name.lower()
+                and query not in trigger_mode_label(m.trigger.mode).lower()
+            ):
                 continue
             state = self.manager.get_state(m.name)
             cd = self.manager.cooldown_remaining(m.name)
             status_txt, tag = self._status_for(m, state, cd)
             last = m.last_run or self.manager.last_run_time(m.name)
             self.macro_tree.insert(
-                "", tk.END, iid=str(idx),
+                "",
+                tk.END,
+                iid=str(idx),
                 values=(
-                    "✓" if m.enabled else "✗", status_txt, m.name,
-                    m.hotkey or "—", self._fmt_last(last), trigger_mode_label(m.trigger.mode),
+                    "✓" if m.enabled else "✗",
+                    status_txt,
+                    m.name,
+                    m.hotkey or "—",
+                    self._fmt_last(last),
+                    trigger_mode_label(m.trigger.mode),
                 ),
                 tags=(tag,),
             )
@@ -656,9 +761,16 @@ class MacroApp(tk.Tk):
 
     def _bind_auto_sync(self):
         for var in (
-            self.name_var, self.win_var, self.input_method_var, self.conf_var,
-            self.whole_screen_var, self.text_var, self.delay_var, self.cooldown_var,
-            self.loop_var, self.loop_delay_var,
+            self.name_var,
+            self.win_var,
+            self.input_method_var,
+            self.conf_var,
+            self.whole_screen_var,
+            self.text_var,
+            self.delay_var,
+            self.cooldown_var,
+            self.loop_var,
+            self.loop_delay_var,
         ):
             var.trace_add("write", lambda *_args: self._on_form_var_changed())
 
@@ -751,14 +863,27 @@ class MacroApp(tk.Tk):
         low = msg.lower()
         if any(w in low for w in ("error", "failed", "exception", "traceback")):
             return "error"
-        if any(w in low for w in ("warn", "missing", "not found", "invalid", "skipped", "no template")):
+        if any(
+            w in low for w in ("warn", "missing", "not found", "invalid", "skipped", "no template")
+        ):
             return "warning"
         if any(
             w in low
             for w in (
-                " saved ", " loaded ", "created ", "imported ", "exported ",
-                "removed ", "updated ", "complete", "started", "resumed ",
-                "stopped", " found", "on (loop", "captured",
+                " saved ",
+                " loaded ",
+                "created ",
+                "imported ",
+                "exported ",
+                "removed ",
+                "updated ",
+                "complete",
+                "started",
+                "resumed ",
+                "stopped",
+                " found",
+                "on (loop",
+                "captured",
             )
         ):
             return "success"
@@ -774,6 +899,7 @@ class MacroApp(tk.Tk):
                 del self._log_entries[:1000]
             if self._passes_filter(level, line):
                 self._insert_log_line(level, line)
+
         self.after(0, _append)
 
     def _passes_filter(self, level: str, line: str) -> bool:
@@ -822,7 +948,9 @@ class MacroApp(tk.Tk):
 
     def _save_log(self):
         path = filedialog.asksaveasfilename(
-            parent=self, title="Save Log", defaultextension=".txt",
+            parent=self,
+            title="Save Log",
+            defaultextension=".txt",
             filetypes=[("Text file", "*.txt"), ("All files", "*.*")],
         )
         if not path:
@@ -861,7 +989,9 @@ class MacroApp(tk.Tk):
         self.current_profile = profile
         self.macros = profile.macros
         target = snap.get("macro", "")
-        self.current_macro = next((m for m in self.macros if m.name == target), self.macros[0] if self.macros else None)
+        self.current_macro = next(
+            (m for m in self.macros if m.name == target), self.macros[0] if self.macros else None
+        )
         self._refresh_profile_list()
         self._refresh_macro_list()
         if self.current_macro:
@@ -896,7 +1026,7 @@ class MacroApp(tk.Tk):
         for m in self.macros:
             spec = (m.hotkey or "").strip()
             if spec:
-                bindings[spec] = (lambda name=m.name: self._toggle_macro_by_name(name))
+                bindings[spec] = lambda name=m.name: self._toggle_macro_by_name(name)
         self.hotkeys.set_bindings(bindings)
 
     def _handle_hotkey(self, spec: str):
@@ -951,7 +1081,9 @@ class MacroApp(tk.Tk):
             return
         name = name.strip()
         if any(p.name == name for p in self.profiles):
-            messagebox.showerror("Duplicate Name", f"A profile named '{name}' already exists.", parent=self)
+            messagebox.showerror(
+                "Duplicate Name", f"A profile named '{name}' already exists.", parent=self
+            )
             return
         self._push_undo()
         profile = Profile(name=name, macros=[])
@@ -964,12 +1096,16 @@ class MacroApp(tk.Tk):
         if not self.current_profile:
             return
         old = self.current_profile.name
-        new = simpledialog.askstring("Rename Profile", "Profile name:", initialvalue=old, parent=self)
+        new = simpledialog.askstring(
+            "Rename Profile", "Profile name:", initialvalue=old, parent=self
+        )
         if not new or not new.strip() or new.strip() == old:
             return
         new = new.strip()
         if any(p.name == new for p in self.profiles):
-            messagebox.showerror("Duplicate Name", f"A profile named '{new}' already exists.", parent=self)
+            messagebox.showerror(
+                "Duplicate Name", f"A profile named '{new}' already exists.", parent=self
+            )
             return
         self._push_undo()
         self.current_profile.name = new
@@ -1006,7 +1142,9 @@ class MacroApp(tk.Tk):
                 )
             )
             self.cooldown_var.set(str(self.settings.get("default_cooldown", 2.0)))
-            self.conf_var.set(str(round(float(self.settings.get("default_confidence", 0.85)) * 100)))
+            self.conf_var.set(
+                str(round(float(self.settings.get("default_confidence", 0.85)) * 100))
+            )
             self.whole_screen_var.set(False)
             self.text_var.set("")
             self.delay_var.set("1.0")
@@ -1052,7 +1190,8 @@ class MacroApp(tk.Tk):
 
     def _import_file(self):
         path = filedialog.askopenfilename(
-            parent=self, title="Import from .txt",
+            parent=self,
+            title="Import from .txt",
             filetypes=[("Text file", "*.txt"), ("All files", "*.*")],
         )
         if not path:
@@ -1069,13 +1208,16 @@ class MacroApp(tk.Tk):
         try:
             payload = importexport.decode_import(text)
         except Exception as exc:
-            messagebox.showerror("Invalid Import", f"Could not decode import string:\n{exc}", parent=self)
+            messagebox.showerror(
+                "Invalid Import", f"Could not decode import string:\n{exc}", parent=self
+            )
             return
         self._push_undo()
         kind = payload.get("type")
         if kind == "profile":
             name = importexport.unique_profile_name(
-                payload.get("name") or "Imported Profile", [p.name for p in self.profiles],
+                payload.get("name") or "Imported Profile",
+                [p.name for p in self.profiles],
             )
             macros = importexport.materialize_macros(name, payload)
             profile = Profile(name=name, macros=macros)
@@ -1111,13 +1253,16 @@ class MacroApp(tk.Tk):
         if not name or not name.strip():
             return
         self._push_undo()
-        m = Macro(name=name.strip(), trigger=MacroTrigger(
-            mode="image",
-            confidence=float(self.settings.get("default_confidence", 0.85)),
-            cooldown_seconds=float(self.settings.get("default_cooldown", 2.0)),
-            loop_delay=float(self.settings.get("default_loop_delay", 0.5)),
-            input_method=self.settings.get("default_input_method", "sendmessage_activate"),
-        ))
+        m = Macro(
+            name=name.strip(),
+            trigger=MacroTrigger(
+                mode="image",
+                confidence=float(self.settings.get("default_confidence", 0.85)),
+                cooldown_seconds=float(self.settings.get("default_cooldown", 2.0)),
+                loop_delay=float(self.settings.get("default_loop_delay", 0.5)),
+                input_method=self.settings.get("default_input_method", "sendmessage_activate"),
+            ),
+        )
         self.macros.append(m)
         self.current_macro = m
         self._refresh_macro_list()
@@ -1262,7 +1407,9 @@ class MacroApp(tk.Tk):
                 m.trigger.loop_delay = float(self.loop_delay_var.get())
         except ValueError:
             if not silent:
-                messagebox.showerror("Invalid Number", "Check cooldown, confidence, delay, and loop delay values.")
+                messagebox.showerror(
+                    "Invalid Number", "Check cooldown, confidence, delay, and loop delay values."
+                )
             return False
 
         self._refresh_macro_list()
@@ -1301,7 +1448,9 @@ class MacroApp(tk.Tk):
         if not self.current_profile:
             return
         save_dir = abs_path(profile_asset_dir(self.current_profile.name))
-        res = self.snipper.snip(save_prefix=self.current_macro.name.replace(" ", "_"), save_dir=save_dir)
+        res = self.snipper.snip(
+            save_prefix=self.current_macro.name.replace(" ", "_"), save_dir=save_dir
+        )
         if res:
             rect, path = res
             self._push_undo()
@@ -1344,7 +1493,9 @@ class MacroApp(tk.Tk):
             rx, ry, rw, rh = self.current_macro.trigger.region
             default_xy = (rx + rw // 2, ry + rh // 2)
         dlg = ActionEditorDialog(
-            self, default_xy=default_xy, existing_action=None,
+            self,
+            default_xy=default_xy,
+            existing_action=None,
             macro_template_path=self.current_macro.trigger.template_path,
             window_origin=self._window_origin(),
         )
@@ -1370,7 +1521,9 @@ class MacroApp(tk.Tk):
             rx, ry, rw, rh = self.current_macro.trigger.region
             default_xy = (rx + rw // 2, ry + rh // 2)
         dlg = ActionEditorDialog(
-            self, default_xy=default_xy, existing_action=existing,
+            self,
+            default_xy=default_xy,
+            existing_action=existing,
             macro_template_path=self.current_macro.trigger.template_path or "",
             window_origin=self._window_origin(),
         )
@@ -1470,7 +1623,9 @@ class MacroApp(tk.Tk):
         if issues:
             dlg = HealthDialog(self, "Pre-Run Health Check", issues)
             self.wait_window(dlg)
-            if not messagebox.askyesno("Proceed?", "Issues were found. Start all enabled macros anyway?", parent=self):
+            if not messagebox.askyesno(
+                "Proceed?", "Issues were found. Start all enabled macros anyway?", parent=self
+            ):
                 return
         self.manager.start_all(self.macros)
         self._refresh_macro_list()
@@ -1542,7 +1697,9 @@ class MacroApp(tk.Tk):
         used = {os.path.normcase(abs_path(p)) for p in iter_image_paths(self.macros)}
         folder = abs_path(profile_asset_dir(self.current_profile.name))
         if not os.path.isdir(folder):
-            messagebox.showinfo("Nothing to Clean", "No asset folder for this profile yet.", parent=self)
+            messagebox.showinfo(
+                "Nothing to Clean", "No asset folder for this profile yet.", parent=self
+            )
             return
         unused = []
         for name in os.listdir(folder):
@@ -1550,9 +1707,13 @@ class MacroApp(tk.Tk):
             if os.path.isfile(full) and os.path.normcase(full) not in used:
                 unused.append(full)
         if not unused:
-            messagebox.showinfo("Nothing to Clean", "All images in this profile are in use.", parent=self)
+            messagebox.showinfo(
+                "Nothing to Clean", "All images in this profile are in use.", parent=self
+            )
             return
-        if not messagebox.askyesno("Delete Unused Images", f"Delete {len(unused)} unused image(s)?", parent=self):
+        if not messagebox.askyesno(
+            "Delete Unused Images", f"Delete {len(unused)} unused image(s)?", parent=self
+        ):
             return
         removed = 0
         for path in unused:
@@ -1594,7 +1755,9 @@ class MacroApp(tk.Tk):
         self._save_state()
         storage.clear_recovery()
         self._mark_dirty(False)
-        self.log(f"Saved {len(self.profiles)} profile(s), active '{self.current_profile.name if self.current_profile else '-'}'.")
+        self.log(
+            f"Saved {len(self.profiles)} profile(s), active '{self.current_profile.name if self.current_profile else '-'}'."
+        )
         return True
 
     def _load_state(self):

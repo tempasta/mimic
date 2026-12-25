@@ -79,11 +79,11 @@ def decode_import(text: str) -> Dict[str, Any]:
         raise ValueError("Empty import string.")
 
     if text.startswith(PREFIX):
-        text = text[len(PREFIX):].strip()
+        text = text[len(PREFIX) :].strip()
     else:
         for legacy in LEGACY_PREFIXES:
             if text.startswith(legacy):
-                text = text[len(legacy):].strip()
+                text = text[len(legacy) :].strip()
                 break
 
     raw: bytes

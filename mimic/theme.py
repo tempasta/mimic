@@ -58,15 +58,26 @@ def _blend(color_a: str, color_b: str, t: float) -> str:
     b = color_b.lstrip("#")
     channels = []
     for i in (0, 2, 4):
-        ca = int(a[i:i + 2], 16)
-        cb = int(b[i:i + 2], 16)
+        ca = int(a[i : i + 2], 16)
+        cb = int(b[i : i + 2], 16)
         channels.append(round(ca + (cb - ca) * t))
     return "#%02x%02x%02x" % tuple(channels)
 
 
 def _make_theme(
-    bg, surface, surface2, input_bg, text, muted, accent, success,
-    warning, danger, cyan, purple, light=False,
+    bg,
+    surface,
+    surface2,
+    input_bg,
+    text,
+    muted,
+    accent,
+    success,
+    warning,
+    danger,
+    cyan,
+    purple,
+    light=False,
 ):
     """Build a complete palette from a handful of core colors."""
     white = "#ffffff"
@@ -112,50 +123,160 @@ def _make_theme(
 THEMES = {
     "Default (Mimic)": dict(DARK),
     "Catppuccin Mocha": _make_theme(
-        "#1e1e2e", "#313244", "#45475a", "#181825", "#cdd6f4", "#a6adc8",
-        "#89b4fa", "#a6e3a1", "#f9e2af", "#f38ba8", "#89dceb", "#cba6f7",
+        "#1e1e2e",
+        "#313244",
+        "#45475a",
+        "#181825",
+        "#cdd6f4",
+        "#a6adc8",
+        "#89b4fa",
+        "#a6e3a1",
+        "#f9e2af",
+        "#f38ba8",
+        "#89dceb",
+        "#cba6f7",
     ),
     "Catppuccin Macchiato": _make_theme(
-        "#24273a", "#363a4f", "#494d64", "#1e2030", "#cad3f5", "#a5adcb",
-        "#8aadf4", "#a6da95", "#eed49f", "#ed8796", "#91d7e3", "#c6a0f6",
+        "#24273a",
+        "#363a4f",
+        "#494d64",
+        "#1e2030",
+        "#cad3f5",
+        "#a5adcb",
+        "#8aadf4",
+        "#a6da95",
+        "#eed49f",
+        "#ed8796",
+        "#91d7e3",
+        "#c6a0f6",
     ),
     "Catppuccin Frappe": _make_theme(
-        "#303446", "#414559", "#51576d", "#292c3c", "#c6d0f5", "#a5adce",
-        "#8caaee", "#a6d189", "#e5c890", "#e78284", "#99d1db", "#ca9ee6",
+        "#303446",
+        "#414559",
+        "#51576d",
+        "#292c3c",
+        "#c6d0f5",
+        "#a5adce",
+        "#8caaee",
+        "#a6d189",
+        "#e5c890",
+        "#e78284",
+        "#99d1db",
+        "#ca9ee6",
     ),
     "Catppuccin Latte": _make_theme(
-        "#eff1f5", "#e6e9ef", "#ccd0da", "#ffffff", "#4c4f69", "#6c6f85",
-        "#1e66f5", "#40a02b", "#df8e1d", "#d20f39", "#04a5e5", "#8839ef",
+        "#eff1f5",
+        "#e6e9ef",
+        "#ccd0da",
+        "#ffffff",
+        "#4c4f69",
+        "#6c6f85",
+        "#1e66f5",
+        "#40a02b",
+        "#df8e1d",
+        "#d20f39",
+        "#04a5e5",
+        "#8839ef",
         light=True,
     ),
     "Gruvbox Dark": _make_theme(
-        "#282828", "#3c3836", "#504945", "#1d2021", "#ebdbb2", "#a89984",
-        "#89b0ae", "#b8bb26", "#fabd2f", "#fb4934", "#8ec07c", "#d3869b",
+        "#282828",
+        "#3c3836",
+        "#504945",
+        "#1d2021",
+        "#ebdbb2",
+        "#a89984",
+        "#89b0ae",
+        "#b8bb26",
+        "#fabd2f",
+        "#fb4934",
+        "#8ec07c",
+        "#d3869b",
     ),
     "Gruvbox Light": _make_theme(
-        "#fbf1c7", "#ebdbb2", "#d5c4a1", "#f2e5bc", "#3c3836", "#7c6f64",
-        "#458588", "#79740e", "#b57614", "#9d0006", "#427b58", "#8f3f71",
+        "#fbf1c7",
+        "#ebdbb2",
+        "#d5c4a1",
+        "#f2e5bc",
+        "#3c3836",
+        "#7c6f64",
+        "#458588",
+        "#79740e",
+        "#b57614",
+        "#9d0006",
+        "#427b58",
+        "#8f3f71",
         light=True,
     ),
     "Dracula": _make_theme(
-        "#282a36", "#44475a", "#6272a4", "#21222c", "#f8f8f2", "#8b96b8",
-        "#bd93f9", "#50fa7b", "#f1fa8c", "#ff5555", "#8be9fd", "#ff79c6",
+        "#282a36",
+        "#44475a",
+        "#6272a4",
+        "#21222c",
+        "#f8f8f2",
+        "#8b96b8",
+        "#bd93f9",
+        "#50fa7b",
+        "#f1fa8c",
+        "#ff5555",
+        "#8be9fd",
+        "#ff79c6",
     ),
     "Nord": _make_theme(
-        "#2e3440", "#3b4252", "#434c5e", "#242933", "#eceff4", "#aeb6c4",
-        "#88c0d0", "#a3be8c", "#ebcb8b", "#bf616a", "#8fbcbb", "#b48ead",
+        "#2e3440",
+        "#3b4252",
+        "#434c5e",
+        "#242933",
+        "#eceff4",
+        "#aeb6c4",
+        "#88c0d0",
+        "#a3be8c",
+        "#ebcb8b",
+        "#bf616a",
+        "#8fbcbb",
+        "#b48ead",
     ),
     "Tokyo Night": _make_theme(
-        "#1a1b26", "#292e42", "#414868", "#16161e", "#c0caf5", "#7a86b8",
-        "#7aa2f7", "#9ece6a", "#e0af68", "#f7768e", "#7dcfff", "#bb9af7",
+        "#1a1b26",
+        "#292e42",
+        "#414868",
+        "#16161e",
+        "#c0caf5",
+        "#7a86b8",
+        "#7aa2f7",
+        "#9ece6a",
+        "#e0af68",
+        "#f7768e",
+        "#7dcfff",
+        "#bb9af7",
     ),
     "Solarized Dark": _make_theme(
-        "#002b36", "#073642", "#586e75", "#00212b", "#93a1a1", "#657b83",
-        "#268bd2", "#859900", "#b58900", "#dc322f", "#2aa198", "#6c71c4",
+        "#002b36",
+        "#073642",
+        "#586e75",
+        "#00212b",
+        "#93a1a1",
+        "#657b83",
+        "#268bd2",
+        "#859900",
+        "#b58900",
+        "#dc322f",
+        "#2aa198",
+        "#6c71c4",
     ),
     "Solarized Light": _make_theme(
-        "#fdf6e3", "#eee8d5", "#d5cfba", "#ffffff", "#586e75", "#93a1a1",
-        "#268bd2", "#859900", "#b58900", "#dc322f", "#2aa198", "#6c71c4",
+        "#fdf6e3",
+        "#eee8d5",
+        "#d5cfba",
+        "#ffffff",
+        "#586e75",
+        "#93a1a1",
+        "#268bd2",
+        "#859900",
+        "#b58900",
+        "#dc322f",
+        "#2aa198",
+        "#6c71c4",
         light=True,
     ),
 }
@@ -204,7 +325,9 @@ def apply_theme(root: tk.Tk, name: str = DEFAULT_THEME) -> dict:
         relief="solid",
         borderwidth=1,
     )
-    style.configure("TLabelframe.Label", background=p["bg"], foreground=p["text"], font=(FONT, 9, "bold"))
+    style.configure(
+        "TLabelframe.Label", background=p["bg"], foreground=p["text"], font=(FONT, 9, "bold")
+    )
 
     style.configure(
         "TButton",
@@ -218,7 +341,11 @@ def apply_theme(root: tk.Tk, name: str = DEFAULT_THEME) -> dict:
     )
     style.map(
         "TButton",
-        background=[("pressed", p["accent_pressed"]), ("active", p["accent_hover"]), ("disabled", p["surface2"])],
+        background=[
+            ("pressed", p["accent_pressed"]),
+            ("active", p["accent_hover"]),
+            ("disabled", p["surface2"]),
+        ],
         foreground=[("active", p["white"]), ("pressed", p["white"]), ("disabled", p["muted"])],
         bordercolor=[("focus", p["accent"]), ("active", p["accent"])],
         lightcolor=[("active", p["accent_hover"])],
@@ -357,8 +484,12 @@ def button_text(icon: str, label: str) -> str:
 def divider(parent, **kwargs):
     """A 1px horizontal rule that follows the active theme palette."""
     return tk.Frame(
-        parent, height=1, bg=PALETTE["border"], bd=0,
-        highlightthickness=0, **kwargs,
+        parent,
+        height=1,
+        bg=PALETTE["border"],
+        bd=0,
+        highlightthickness=0,
+        **kwargs,
     )
 
 
@@ -401,7 +532,9 @@ def style_listbox(widget: tk.Listbox, font=None) -> None:
         widget.configure(font=font)
 
 
-def center_on_parent(window: tk.Misc, width: Optional[int] = None, height: Optional[int] = None) -> None:
+def center_on_parent(
+    window: tk.Misc, width: Optional[int] = None, height: Optional[int] = None
+) -> None:
     """Place *window* centered over its parent (or the screen as a fallback).
 
     Call after widgets are created so the requested size is known.
@@ -457,7 +590,12 @@ def apply_dark_titlebar(window: tk.Misc) -> None:
         dwm.DwmSetWindowAttribute.restype = ctypes.c_long
         value = ctypes.c_int(1)
         for attribute in (20, 19):
-            if dwm.DwmSetWindowAttribute(hwnd, attribute, ctypes.byref(value), ctypes.sizeof(value)) == 0:
+            if (
+                dwm.DwmSetWindowAttribute(
+                    hwnd, attribute, ctypes.byref(value), ctypes.sizeof(value)
+                )
+                == 0
+            ):
                 break
     except Exception:
         pass

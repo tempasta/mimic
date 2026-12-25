@@ -87,7 +87,11 @@ class ActionEditorDialog(tk.Toplevel):
         type_cb.bind("<<ComboboxSelected>>", lambda _e: self._refresh_fields())
 
         self.type_hint_lbl = tk.Label(
-            self, text="", anchor="w", bg=PALETTE["bg"], fg=PALETTE["muted"],
+            self,
+            text="",
+            anchor="w",
+            bg=PALETTE["bg"],
+            fg=PALETTE["muted"],
             font=("Segoe UI", 8, "italic"),
         )
         self.type_hint_lbl.grid(row=0, column=2, sticky="w", padx=(0, 10))
@@ -107,8 +111,12 @@ class ActionEditorDialog(tk.Toplevel):
 
         btn_frame = ttk.Frame(self)
         btn_frame.grid(row=2, column=0, columnspan=2, pady=10)
-        ttk.Button(btn_frame, text=button_text("✓", "Save Action"), command=self._save).pack(side=tk.LEFT, padx=6)
-        ttk.Button(btn_frame, text=button_text("✕", "Cancel"), command=self.destroy).pack(side=tk.LEFT, padx=6)
+        ttk.Button(btn_frame, text=button_text("✓", "Save Action"), command=self._save).pack(
+            side=tk.LEFT, padx=6
+        )
+        ttk.Button(btn_frame, text=button_text("✕", "Cancel"), command=self.destroy).pack(
+            side=tk.LEFT, padx=6
+        )
 
         apply_dark_titlebar(self)
         self._ui_ready = True
@@ -201,13 +209,21 @@ class ActionEditorDialog(tk.Toplevel):
 
             next_row = 3
             if t != "mouse_move":
-                self._add_combo(next_row, "Button:", "button", ["left", "right", "middle"], str(p.get("button", "left")))
+                self._add_combo(
+                    next_row,
+                    "Button:",
+                    "button",
+                    ["left", "right", "middle"],
+                    str(p.get("button", "left")),
+                )
                 next_row += 1
             if t == "mouse_click":
                 self._add_entry(next_row, "Clicks:", "clicks", str(p.get("clicks", 1)))
                 next_row += 1
             elif t == "mouse_move":
-                self._add_entry(next_row, "Duration (sec):", "duration", str(p.get("duration", 0.15)))
+                self._add_entry(
+                    next_row, "Duration (sec):", "duration", str(p.get("duration", 0.15))
+                )
                 next_row += 1
 
             sep = divider(self.fields_frame)
@@ -221,14 +237,20 @@ class ActionEditorDialog(tk.Toplevel):
             ).grid(row=next_row, column=0, columnspan=2, sticky="w", pady=2)
             next_row += 1
 
-            macro_img_label = os.path.basename(self.macro_template_path) if self.macro_template_path else "None set on macro"
+            macro_img_label = (
+                os.path.basename(self.macro_template_path)
+                if self.macro_template_path
+                else "None set on macro"
+            )
             ttk.Label(self.fields_frame, text=f"Macro Image: {macro_img_label}").grid(
                 row=next_row, column=0, columnspan=2, sticky="w", pady=2
             )
             next_row += 1
 
             self._add_entry(
-                next_row, "Confidence (%):", "scan_confidence",
+                next_row,
+                "Confidence (%):",
+                "scan_confidence",
                 str(round(float(p.get("scan_confidence", 0.85)) * 100)),
             )
             next_row += 1
@@ -236,25 +258,41 @@ class ActionEditorDialog(tk.Toplevel):
             next_row += 1
             self._add_entry(next_row, "Offset Y:", "offset_y", str(p.get("offset_y", 0)))
             next_row += 1
-            self._add_entry(next_row, "Retry until found (sec, 0=off):", "retry_timeout", str(p.get("retry_timeout", 0)))
+            self._add_entry(
+                next_row,
+                "Retry until found (sec, 0=off):",
+                "retry_timeout",
+                str(p.get("retry_timeout", 0)),
+            )
             next_row += 1
-            self._add_entry(next_row, "Retry interval (sec):", "retry_interval", str(p.get("retry_interval", 0.25)))
+            self._add_entry(
+                next_row,
+                "Retry interval (sec):",
+                "retry_interval",
+                str(p.get("retry_interval", 0.25)),
+            )
             next_row += 1
-            self._add_entry(next_row, "Wait after action (sec):", "wait_after", str(p.get("wait_after", 0)))
+            self._add_entry(
+                next_row, "Wait after action (sec):", "wait_after", str(p.get("wait_after", 0))
+            )
 
         elif t == "key_press":
             self._add_entry(0, "Key name (e.g. enter, tab, p):", "key", str(p.get("key", "enter")))
-            self._add_entry(1, "Wait after action (sec):", "wait_after", str(p.get("wait_after", 0)))
+            self._add_entry(
+                1, "Wait after action (sec):", "wait_after", str(p.get("wait_after", 0))
+            )
         elif t == "key_write":
             self._add_entry(0, "Text to type:", "text", str(p.get("text", "")))
             self._add_entry(1, "Char delay (sec):", "interval", str(p.get("interval", 0.02)))
-            self._add_entry(2, "Wait after action (sec):", "wait_after", str(p.get("wait_after", 0)))
+            self._add_entry(
+                2, "Wait after action (sec):", "wait_after", str(p.get("wait_after", 0))
+            )
         elif t == "wait":
             self._random_var = tk.BooleanVar(value=bool(p.get("random")))
             self._add_entry(0, "Wait seconds:", "seconds", str(p.get("seconds", 1.0)))
-            ttk.Checkbutton(
-                self.fields_frame, text="Random delay", variable=self._random_var
-            ).grid(row=1, column=0, columnspan=2, sticky="w", pady=2)
+            ttk.Checkbutton(self.fields_frame, text="Random delay", variable=self._random_var).grid(
+                row=1, column=0, columnspan=2, sticky="w", pady=2
+            )
             self._add_entry(2, "Random min (sec):", "random_min", str(p.get("random_min", 0.2)))
             self._add_entry(3, "Random max (sec):", "random_max", str(p.get("random_max", 1.2)))
         elif t == "scroll":
@@ -263,7 +301,9 @@ class ActionEditorDialog(tk.Toplevel):
             self._add_entry(0, "X (blank = current cursor):", "x", x_val)
             self._add_entry(1, "Y (blank = current cursor):", "y", y_val)
             self._add_entry(2, "Notches (+ up / - down):", "amount", str(p.get("amount", -3)))
-            self._add_entry(3, "Wait after action (sec):", "wait_after", str(p.get("wait_after", 0)))
+            self._add_entry(
+                3, "Wait after action (sec):", "wait_after", str(p.get("wait_after", 0))
+            )
         elif t in ("window_move", "window_resize", "window_activate"):
             self._add_entry(
                 0, "Window (blank = macro target):", "window", str(p.get("window", "")), width=28
@@ -274,21 +314,31 @@ class ActionEditorDialog(tk.Toplevel):
             elif t == "window_resize":
                 self._add_entry(1, "Width (px):", "width", str(p.get("width", 1280)))
                 self._add_entry(2, "Height (px):", "height", str(p.get("height", 720)))
-            self._add_entry(3, "Wait after action (sec):", "wait_after", str(p.get("wait_after", 0)))
+            self._add_entry(
+                3, "Wait after action (sec):", "wait_after", str(p.get("wait_after", 0))
+            )
         elif t == "run_command":
             self._add_entry(0, "Command:", "command", str(p.get("command", "")), width=34)
             self._add_check(
-                1, "Wait for it to finish", "wait",
+                1,
+                "Wait for it to finish",
+                "wait",
                 str(p.get("wait", "")).lower() in ("1", "true", "yes"),
             )
             self._add_check(
-                2, "Show a console window", "show_window",
+                2,
+                "Show a console window",
+                "show_window",
                 str(p.get("show_window", "")).lower() in ("1", "true", "yes"),
             )
-            self._add_entry(3, "Wait after action (sec):", "wait_after", str(p.get("wait_after", 0)))
+            self._add_entry(
+                3, "Wait after action (sec):", "wait_after", str(p.get("wait_after", 0))
+            )
         elif t == "open_url":
             self._add_entry(0, "URL:", "url", str(p.get("url", "")), width=34)
-            self._add_entry(1, "Wait after action (sec):", "wait_after", str(p.get("wait_after", 0)))
+            self._add_entry(
+                1, "Wait after action (sec):", "wait_after", str(p.get("wait_after", 0))
+            )
 
         if getattr(self, "_ui_ready", False):
             self._resize_to_content()
@@ -297,8 +347,15 @@ class ActionEditorDialog(tk.Toplevel):
         t = self._current_type()
         params: Dict[str, Any] = {}
         float_keys = {
-            "duration", "interval", "seconds", "scan_confidence",
-            "wait_after", "retry_timeout", "retry_interval", "random_min", "random_max",
+            "duration",
+            "interval",
+            "seconds",
+            "scan_confidence",
+            "wait_after",
+            "retry_timeout",
+            "retry_interval",
+            "random_min",
+            "random_max",
         }
         try:
             for k, ent in self.entries.items():
@@ -318,7 +375,9 @@ class ActionEditorDialog(tk.Toplevel):
             for k, var in self.checks.items():
                 params[k] = "yes" if var.get() else "no"
         except ValueError:
-            messagebox.showerror("Invalid Input", "Please enter valid numbers for numeric fields.", parent=self)
+            messagebox.showerror(
+                "Invalid Input", "Please enter valid numbers for numeric fields.", parent=self
+            )
             return
 
         if t == "wait":
@@ -337,7 +396,13 @@ class ActionEditorDialog(tk.Toplevel):
             else:
                 params.pop("use_macro_image", None)
         else:
-            for key in ("scan_confidence", "offset_x", "offset_y", "retry_timeout", "retry_interval"):
+            for key in (
+                "scan_confidence",
+                "offset_x",
+                "offset_y",
+                "retry_timeout",
+                "retry_interval",
+            ):
                 params.pop(key, None)
 
         # Drop zero-valued optional timing fields for tidier summaries.
@@ -369,11 +434,16 @@ class TriggerAdvancedDialog(tk.Toplevel):
         ttk.Label(self, text="Trigger mode:").grid(row=0, column=0, sticky="w", padx=10, pady=4)
         self.mode_var = tk.StringVar(value=trigger_mode_label(trig.mode))
         ttk.Combobox(
-            self, textvariable=self.mode_var, state="readonly", width=22,
+            self,
+            textvariable=self.mode_var,
+            state="readonly",
+            width=22,
             values=trigger_mode_labels(),
         ).grid(row=0, column=1, sticky="w", padx=10, pady=4)
 
-        ttk.Label(self, text="Match mode (multiple templates):").grid(row=1, column=0, sticky="w", padx=10, pady=4)
+        ttk.Label(self, text="Match mode (multiple templates):").grid(
+            row=1, column=0, sticky="w", padx=10, pady=4
+        )
         self.match_var = tk.StringVar(value=trig.match_mode)
         ttk.Combobox(
             self, textvariable=self.match_var, state="readonly", width=10, values=["any", "all"]
@@ -388,7 +458,9 @@ class TriggerAdvancedDialog(tk.Toplevel):
             row=3, column=0, columnspan=2, sticky="w", padx=10, pady=2
         )
 
-        ttk.Label(self, text="Extra template images:").grid(row=4, column=0, columnspan=2, sticky="w", padx=10, pady=(10, 2))
+        ttk.Label(self, text="Extra template images:").grid(
+            row=4, column=0, columnspan=2, sticky="w", padx=10, pady=(10, 2)
+        )
         self.tpl_list = tk.Listbox(self, height=4)
         style_listbox(self.tpl_list)
         self.tpl_list.grid(row=5, column=0, columnspan=2, sticky="ew", padx=10)
@@ -396,30 +468,56 @@ class TriggerAdvancedDialog(tk.Toplevel):
             self.tpl_list.insert(tk.END, p)
         tpl_btns = ttk.Frame(self)
         tpl_btns.grid(row=6, column=0, columnspan=2, sticky="ew", padx=10, pady=(6, 4))
-        ttk.Button(tpl_btns, text=button_text("＋", "Add Image File..."), command=self._add_image).pack(side=tk.LEFT, padx=2)
-        ttk.Button(tpl_btns, text=button_text("⬚", "Capture Region..."), command=self._capture_region).pack(side=tk.LEFT, padx=2)
-        ttk.Button(tpl_btns, text=button_text("✕", "Remove Selected"), command=self._remove_image).pack(side=tk.LEFT, padx=2)
+        ttk.Button(
+            tpl_btns, text=button_text("＋", "Add Image File..."), command=self._add_image
+        ).pack(side=tk.LEFT, padx=2)
+        ttk.Button(
+            tpl_btns, text=button_text("⬚", "Capture Region..."), command=self._capture_region
+        ).pack(side=tk.LEFT, padx=2)
+        ttk.Button(
+            tpl_btns, text=button_text("✕", "Remove Selected"), command=self._remove_image
+        ).pack(side=tk.LEFT, padx=2)
 
-        ttk.Label(self, text="Max cycles (0 = unlimited):").grid(row=7, column=0, sticky="w", padx=10, pady=6)
+        ttk.Label(self, text="Max cycles (0 = unlimited):").grid(
+            row=7, column=0, sticky="w", padx=10, pady=6
+        )
         self.max_cycles_var = tk.StringVar(value=str(trig.max_cycles))
-        ttk.Entry(self, textvariable=self.max_cycles_var, width=12).grid(row=7, column=1, sticky="w", padx=10, pady=6)
+        ttk.Entry(self, textvariable=self.max_cycles_var, width=12).grid(
+            row=7, column=1, sticky="w", padx=10, pady=6
+        )
 
-        ttk.Label(self, text="Stop after minutes (0 = off):").grid(row=8, column=0, sticky="w", padx=10, pady=6)
+        ttk.Label(self, text="Stop after minutes (0 = off):").grid(
+            row=8, column=0, sticky="w", padx=10, pady=6
+        )
         self.stop_minutes_var = tk.StringVar(value=str(round(trig.stop_after_seconds / 60.0, 2)))
-        ttk.Entry(self, textvariable=self.stop_minutes_var, width=12).grid(row=8, column=1, sticky="w", padx=10, pady=6)
+        ttk.Entry(self, textvariable=self.stop_minutes_var, width=12).grid(
+            row=8, column=1, sticky="w", padx=10, pady=6
+        )
 
-        ttk.Label(self, text="Delay between actions (sec):").grid(row=9, column=0, sticky="w", padx=10, pady=6)
+        ttk.Label(self, text="Delay between actions (sec):").grid(
+            row=9, column=0, sticky="w", padx=10, pady=6
+        )
         self.action_delay_var = tk.StringVar(value=str(trig.action_delay))
-        ttk.Entry(self, textvariable=self.action_delay_var, width=12).grid(row=9, column=1, sticky="w", padx=10, pady=6)
+        ttk.Entry(self, textvariable=self.action_delay_var, width=12).grid(
+            row=9, column=1, sticky="w", padx=10, pady=6
+        )
 
-        ttk.Label(self, text="Macro hotkey (e.g. ctrl+shift+f8):").grid(row=10, column=0, sticky="w", padx=10, pady=6)
+        ttk.Label(self, text="Macro hotkey (e.g. ctrl+shift+f8):").grid(
+            row=10, column=0, sticky="w", padx=10, pady=6
+        )
         self.hotkey_var = tk.StringVar(value=macro.hotkey)
-        ttk.Entry(self, textvariable=self.hotkey_var, width=22).grid(row=10, column=1, sticky="w", padx=10, pady=6)
+        ttk.Entry(self, textvariable=self.hotkey_var, width=22).grid(
+            row=10, column=1, sticky="w", padx=10, pady=6
+        )
 
         btns = ttk.Frame(self)
         btns.grid(row=11, column=0, columnspan=2, pady=(12, 10))
-        ttk.Button(btns, text=button_text("✓", "Apply"), command=self._apply).pack(side=tk.LEFT, padx=6)
-        ttk.Button(btns, text=button_text("✕", "Cancel"), command=self.destroy).pack(side=tk.LEFT, padx=6)
+        ttk.Button(btns, text=button_text("✓", "Apply"), command=self._apply).pack(
+            side=tk.LEFT, padx=6
+        )
+        ttk.Button(btns, text=button_text("✕", "Cancel"), command=self.destroy).pack(
+            side=tk.LEFT, padx=6
+        )
 
         apply_dark_titlebar(self)
         center_on_parent(self)
@@ -473,7 +571,11 @@ class TriggerAdvancedDialog(tk.Toplevel):
             stop_minutes = float(self.stop_minutes_var.get() or 0)
             action_delay = float(self.action_delay_var.get() or 0)
         except ValueError:
-            messagebox.showerror("Invalid Input", "Max cycles, stop minutes and action delay must be numbers.", parent=self)
+            messagebox.showerror(
+                "Invalid Input",
+                "Max cycles, stop minutes and action delay must be numbers.",
+                parent=self,
+            )
             return
 
         trig.mode = trigger_mode_key(self.mode_var.get())
@@ -505,7 +607,10 @@ class MatchPreviewDialog(tk.Toplevel):
         status = "MATCH" if found else "NO MATCH"
         color = PALETTE["success"] if found else PALETTE["danger"]
         tk.Label(
-            self, text=f"{status}   confidence {conf * 100:.0f}%", fg=color, bg=PALETTE["bg"],
+            self,
+            text=f"{status}   confidence {conf * 100:.0f}%",
+            fg=color,
+            bg=PALETTE["bg"],
             font=("Segoe UI", 12, "bold"),
         ).pack(anchor="w", padx=12, pady=(12, 4))
 
@@ -513,7 +618,9 @@ class MatchPreviewDialog(tk.Toplevel):
         if pos:
             ttk.Label(self, text=f"Match center: {pos}").pack(anchor="w", padx=12)
         if result.get("error"):
-            ttk.Label(self, text=result["error"], foreground=PALETTE["warning"]).pack(anchor="w", padx=12, pady=2)
+            ttk.Label(self, text=result["error"], foreground=PALETTE["warning"]).pack(
+                anchor="w", padx=12, pady=2
+            )
 
         img_frame = ttk.Frame(self)
         img_frame.pack(fill=tk.BOTH, expand=True, padx=12, pady=8)
@@ -564,13 +671,19 @@ class HealthDialog(tk.Toplevel):
 
         if issues:
             tk.Label(
-                self, text=f"{len(issues)} issue(s) found", fg=PALETTE["warning"],
-                bg=PALETTE["bg"], font=("Segoe UI", 11, "bold"),
+                self,
+                text=f"{len(issues)} issue(s) found",
+                fg=PALETTE["warning"],
+                bg=PALETTE["bg"],
+                font=("Segoe UI", 11, "bold"),
             ).pack(anchor="w", padx=12, pady=(12, 4))
         else:
             tk.Label(
-                self, text="No issues found. This macro looks healthy.",
-                fg=PALETTE["success"], bg=PALETTE["bg"], font=("Segoe UI", 11, "bold"),
+                self,
+                text="No issues found. This macro looks healthy.",
+                fg=PALETTE["success"],
+                bg=PALETTE["bg"],
+                font=("Segoe UI", 11, "bold"),
             ).pack(anchor="w", padx=12, pady=(12, 4))
 
         box = tk.Listbox(self)
@@ -603,12 +716,17 @@ class WindowPickerDialog(tk.Toplevel):
         self.filter_var = tk.StringVar()
         self.filter_var.trace_add("write", lambda *_a: self._render())
         ttk.Entry(top, textvariable=self.filter_var, width=30).pack(side=tk.LEFT, padx=6)
-        ttk.Button(top, text=button_text("↻", "Refresh"), command=self._load).pack(side=tk.LEFT, padx=4)
-        ttk.Button(top, text=button_text("⌖", "Pick on Screen"), command=self._pick_screen).pack(side=tk.LEFT, padx=4)
+        ttk.Button(top, text=button_text("↻", "Refresh"), command=self._load).pack(
+            side=tk.LEFT, padx=4
+        )
+        ttk.Button(top, text=button_text("⌖", "Pick on Screen"), command=self._pick_screen).pack(
+            side=tk.LEFT, padx=4
+        )
 
         self.use_process_var = tk.BooleanVar(value=False)
         ttk.Checkbutton(
-            self, text="Target by process name (auto-detect the window later)",
+            self,
+            text="Target by process name (auto-detect the window later)",
             variable=self.use_process_var,
         ).pack(anchor="w", padx=10)
 
@@ -619,8 +737,12 @@ class WindowPickerDialog(tk.Toplevel):
 
         btns = ttk.Frame(self)
         btns.pack(fill=tk.X, padx=10, pady=8)
-        ttk.Button(btns, text=button_text("✓", "Use Selected"), command=self._choose).pack(side=tk.RIGHT, padx=4)
-        ttk.Button(btns, text=button_text("✕", "Cancel"), command=self.destroy).pack(side=tk.RIGHT, padx=4)
+        ttk.Button(btns, text=button_text("✓", "Use Selected"), command=self._choose).pack(
+            side=tk.RIGHT, padx=4
+        )
+        ttk.Button(btns, text=button_text("✕", "Cancel"), command=self.destroy).pack(
+            side=tk.RIGHT, padx=4
+        )
 
         self._load()
         apply_dark_titlebar(self)
@@ -710,8 +832,12 @@ class ImportDialog(tk.Toplevel):
 
         btns = ttk.Frame(self)
         btns.pack(fill=tk.X, padx=10, pady=10)
-        ttk.Button(btns, text=button_text("⬇", "Import"), command=self._ok).pack(side=tk.RIGHT, padx=4)
-        ttk.Button(btns, text=button_text("✕", "Cancel"), command=self.destroy).pack(side=tk.RIGHT, padx=4)
+        ttk.Button(btns, text=button_text("⬇", "Import"), command=self._ok).pack(
+            side=tk.RIGHT, padx=4
+        )
+        ttk.Button(btns, text=button_text("✕", "Cancel"), command=self.destroy).pack(
+            side=tk.RIGHT, padx=4
+        )
 
         apply_dark_titlebar(self)
         center_on_parent(self, 640, 360)
@@ -749,9 +875,15 @@ class ExportDialog(tk.Toplevel):
 
         btns = ttk.Frame(self)
         btns.pack(fill=tk.X, padx=10, pady=10)
-        ttk.Button(btns, text=button_text("⎘", "Copy to Clipboard"), command=self._copy).pack(side=tk.LEFT, padx=4)
-        ttk.Button(btns, text=button_text("⤓", "Save to File..."), command=self._save_file).pack(side=tk.LEFT, padx=4)
-        ttk.Button(btns, text=button_text("✕", "Close"), command=self.destroy).pack(side=tk.RIGHT, padx=4)
+        ttk.Button(btns, text=button_text("⎘", "Copy to Clipboard"), command=self._copy).pack(
+            side=tk.LEFT, padx=4
+        )
+        ttk.Button(btns, text=button_text("⤓", "Save to File..."), command=self._save_file).pack(
+            side=tk.LEFT, padx=4
+        )
+        ttk.Button(btns, text=button_text("✕", "Close"), command=self.destroy).pack(
+            side=tk.RIGHT, padx=4
+        )
 
         apply_dark_titlebar(self)
         center_on_parent(self, 760, 420)
@@ -798,7 +930,8 @@ class SettingsDialog(tk.Toplevel):
 
         self.confirm_delete_var = tk.BooleanVar(value=bool(current.get("confirm_delete", True)))
         ttk.Checkbutton(
-            frame, text="Confirm before deleting profiles/macros",
+            frame,
+            text="Confirm before deleting profiles/macros",
             variable=self.confirm_delete_var,
         ).grid(row=1, column=0, columnspan=2, sticky="w", pady=(0, 8))
 
@@ -827,21 +960,31 @@ class SettingsDialog(tk.Toplevel):
             value=input_method_label(current.get("default_input_method", "sendmessage_activate"))
         )
         ttk.Combobox(
-            frame, textvariable=self.method_var, values=input_methods,
-            state="readonly", width=26,
+            frame,
+            textvariable=self.method_var,
+            values=input_methods,
+            state="readonly",
+            width=26,
         ).grid(row=9, column=1, sticky="w", padx=6, pady=3)
 
         ttk.Label(frame, text="Theme:").grid(row=10, column=0, sticky="w", pady=3)
         self.theme_var = tk.StringVar(value=current.get("theme", DEFAULT_THEME))
         ttk.Combobox(
-            frame, textvariable=self.theme_var, values=theme_names(),
-            state="readonly", width=26,
+            frame,
+            textvariable=self.theme_var,
+            values=theme_names(),
+            state="readonly",
+            width=26,
         ).grid(row=10, column=1, sticky="w", padx=6, pady=3)
 
         btns = ttk.Frame(frame)
         btns.grid(row=11, column=0, columnspan=2, pady=(14, 0))
-        ttk.Button(btns, text=button_text("✓", "Save"), command=self._save).pack(side=tk.LEFT, padx=6)
-        ttk.Button(btns, text=button_text("✕", "Cancel"), command=self.destroy).pack(side=tk.LEFT, padx=6)
+        ttk.Button(btns, text=button_text("✓", "Save"), command=self._save).pack(
+            side=tk.LEFT, padx=6
+        )
+        ttk.Button(btns, text=button_text("✕", "Cancel"), command=self.destroy).pack(
+            side=tk.LEFT, padx=6
+        )
 
         apply_dark_titlebar(self)
         center_on_parent(self)
@@ -853,7 +996,12 @@ class SettingsDialog(tk.Toplevel):
             "default_input_method": input_method_key(self.method_var.get()),
             "theme": self.theme_var.get(),
         }
-        floats = {"capture_interval", "default_confidence", "default_cooldown", "default_loop_delay"}
+        floats = {
+            "capture_interval",
+            "default_confidence",
+            "default_cooldown",
+            "default_loop_delay",
+        }
         ints = {"autosave_seconds", "max_log_entries"}
         try:
             for key, ent in self._entries.items():

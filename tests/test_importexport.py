@@ -25,7 +25,9 @@ def make_macro(name="macro1", template=""):
 
 
 def test_export_import_profile_round_trip(data_dirs, asset_file):
-    profile = Profile(name="Game", macros=[make_macro("m1", asset_file), make_macro("m2", asset_file)])
+    profile = Profile(
+        name="Game", macros=[make_macro("m1", asset_file), make_macro("m2", asset_file)]
+    )
 
     encoded = importexport.export_profile_b64(profile)
     assert encoded.startswith(importexport.PREFIX)
@@ -101,13 +103,19 @@ def test_export_schema_is_pinned(data_dirs):
     encoded = importexport.export_macro_b64(macro)
     assert encoded.startswith("MIMIC1:")
 
-    raw = zlib.decompress(base64.b64decode(encoded[len(importexport.PREFIX):]))
+    raw = zlib.decompress(base64.b64decode(encoded[len(importexport.PREFIX) :]))
     payload = json.loads(raw.decode("utf-8"))
     assert payload["format"] == "mimic"
     assert payload["version"] == 1
     assert payload["type"] == "macro"
     assert set(payload.keys()) == {
-        "format", "version", "type", "name", "macros", "images", "image_map",
+        "format",
+        "version",
+        "type",
+        "name",
+        "macros",
+        "images",
+        "image_map",
     }
     assert payload["macros"][0]["name"] == "pin"
     assert importexport.FORMAT_VERSION == 1

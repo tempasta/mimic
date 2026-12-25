@@ -180,15 +180,24 @@ class PointPicker:
         win.configure(bg="black")
 
         canvas = tk.Canvas(
-            win, width=v_width, height=v_height, highlightthickness=0, cursor="crosshair", bg="black"
+            win,
+            width=v_width,
+            height=v_height,
+            highlightthickness=0,
+            cursor="crosshair",
+            bg="black",
         )
         canvas.pack(fill=tk.BOTH, expand=True)
 
         hline = canvas.create_line(0, 0, v_width, 0, fill="#00FF88", width=1)
         vline = canvas.create_line(0, 0, 0, v_height, fill="#00FF88", width=1)
         coord_lbl = canvas.create_text(
-            20, 20, anchor="nw", fill="#00FF88", font=("Segoe UI", 12, "bold"),
-            text="Click anywhere to pick position (ESC to cancel)"
+            20,
+            20,
+            anchor="nw",
+            fill="#00FF88",
+            font=("Segoe UI", 12, "bold"),
+            text="Click anywhere to pick position (ESC to cancel)",
         )
 
         def close_picker(_event=None):
@@ -204,7 +213,9 @@ class PointPicker:
             cy = event.y_root - v_top
             canvas.coords(hline, 0, cy, v_width, cy)
             canvas.coords(vline, cx, 0, cx, v_height)
-            canvas.itemconfigure(coord_lbl, text=f"({event.x_root}, {event.y_root})  [ESC to cancel]")
+            canvas.itemconfigure(
+                coord_lbl, text=f"({event.x_root}, {event.y_root})  [ESC to cancel]"
+            )
 
         def on_click(event):
             self.picked_xy = (int(event.x_root), int(event.y_root))
@@ -239,7 +250,9 @@ class PointPicker:
 class ScanVisualizerOverlay:
     COLORS = ["#00FF88", "#38BDF8", "#FACC15", "#F472B6", "#A78BFA", "#FB923C"]
 
-    def __init__(self, root: tk.Tk, get_macros_fn, get_state_fn, get_cooldown_fn, get_match_fn=None):
+    def __init__(
+        self, root: tk.Tk, get_macros_fn, get_state_fn, get_cooldown_fn, get_match_fn=None
+    ):
         self.root = root
         self.get_macros = get_macros_fn
         self.get_state = get_state_fn
@@ -294,12 +307,17 @@ class ScanVisualizerOverlay:
                 win32gui.SetWindowLong(
                     hwnd,
                     win32con.GWL_EXSTYLE,
-                    ex_style | win32con.WS_EX_LAYERED | win32con.WS_EX_TRANSPARENT | win32con.WS_EX_TOOLWINDOW,
+                    ex_style
+                    | win32con.WS_EX_LAYERED
+                    | win32con.WS_EX_TRANSPARENT
+                    | win32con.WS_EX_TOOLWINDOW,
                 )
             except Exception:
                 pass
 
-        self.canvas = tk.Canvas(self.win, width=v_width, height=v_height, bg=transparent_bg, highlightthickness=0)
+        self.canvas = tk.Canvas(
+            self.win, width=v_width, height=v_height, bg=transparent_bg, highlightthickness=0
+        )
         self.canvas.pack(fill=tk.BOTH, expand=True)
         self._refresh_loop()
 
@@ -347,9 +365,7 @@ class ScanVisualizerOverlay:
                     return None
                 # Region coordinates are relative to the target window's client
                 # area, so translate (and scale) them onto the screen.
-                sx, sy = scale_factors(
-                    trig.window_size, (int(geo[2]), int(geo[3]))
-                )
+                sx, sy = scale_factors(trig.window_size, (int(geo[2]), int(geo[3])))
                 return (
                     int(geo[0] + rx * sx),
                     int(geo[1] + ry * sy),
@@ -424,7 +440,13 @@ class ScanVisualizerOverlay:
                 label += f" • {detail}"
             lbl_y = max(4, y0 - 20)
             self.canvas.create_rectangle(
-                x0, lbl_y, x0 + len(label) * 7 + 14, lbl_y + 18, fill="#0F172A", outline=color, width=1
+                x0,
+                lbl_y,
+                x0 + len(label) * 7 + 14,
+                lbl_y + 18,
+                fill="#0F172A",
+                outline=color,
+                width=1,
             )
             self.canvas.create_text(
                 x0 + 6, lbl_y + 9, text=label, anchor="w", fill=color, font=("Segoe UI", 9, "bold")

@@ -122,7 +122,7 @@ class Action:
             base = f"Press key '{p.get('key')}'"
         elif self.type == "key_write":
             txt = p.get("text", "")
-            base = f"Type text \"{txt[:25]}{'...' if len(txt) > 25 else ''}\""
+            base = f'Type text "{txt[:25]}{"..." if len(txt) > 25 else ""}"'
         elif self.type == "wait":
             if p.get("random"):
                 base = f"Wait random {p.get('random_min', 0.1)}-{p.get('random_max', 1.0)}s"
@@ -139,7 +139,7 @@ class Action:
             base = f"Activate window '{p.get('window') or 'macro target'}'"
         elif self.type == "run_command":
             cmd = str(p.get("command", ""))
-            base = f"Run command \"{cmd[:40]}{'...' if len(cmd) > 40 else ''}\""
+            base = f'Run command "{cmd[:40]}{"..." if len(cmd) > 40 else ""}"'
         elif self.type == "open_url":
             base = f"Open URL {p.get('url', '')}"
         else:

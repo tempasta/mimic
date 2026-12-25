@@ -43,11 +43,17 @@ class _BaseDialog(tk.Toplevel):
         top = ttk.Frame(body)
         top.pack(fill=tk.X)
         tk.Label(
-            top, text=glyph, bg=PALETTE["bg"], fg=PALETTE[color_key],
+            top,
+            text=glyph,
+            bg=PALETTE["bg"],
+            fg=PALETTE[color_key],
             font=("Segoe UI", 20, "bold"),
         ).pack(side=tk.LEFT, padx=(0, 12))
         ttk.Label(
-            top, text=message, wraplength=380, justify=tk.LEFT,
+            top,
+            text=message,
+            wraplength=380,
+            justify=tk.LEFT,
             font=("Segoe UI", 9),
         ).pack(side=tk.LEFT, fill=tk.X, expand=True)
 
@@ -62,11 +68,11 @@ class _BaseDialog(tk.Toplevel):
         style = "Accent.TButton" if primary else "TButton"
         label = button_text(_BUTTON_ICONS.get(text, ""), text)
         try:
-            btn = ttk.Button(self._button_row, text=label, style=style,
-                             command=lambda v=value: self._finish(v))
+            btn = ttk.Button(
+                self._button_row, text=label, style=style, command=lambda v=value: self._finish(v)
+            )
         except tk.TclError:
-            btn = ttk.Button(self._button_row, text=label,
-                             command=lambda v=value: self._finish(v))
+            btn = ttk.Button(self._button_row, text=label, command=lambda v=value: self._finish(v))
         btn.pack(side=tk.RIGHT, padx=(8, 0))
         return btn
 
@@ -87,8 +93,15 @@ class _MessageDialog(_BaseDialog):
 
 
 class _ConfirmDialog(_BaseDialog):
-    def __init__(self, parent, title, message, kind="question",
-                 buttons=(("Yes", True), ("No", False)), default=True):
+    def __init__(
+        self,
+        parent,
+        title,
+        message,
+        kind="question",
+        buttons=(("Yes", True), ("No", False)),
+        default=True,
+    ):
         super().__init__(parent, title, message, kind)
         self._default = default
         for i, (text, value) in enumerate(reversed(buttons)):
@@ -130,20 +143,26 @@ def showerror(title, message, parent=None, **kwargs):
 
 
 def askyesno(title, message, parent=None, **kwargs):
-    return bool(_ConfirmDialog(_root(parent), title, message,
-                               buttons=(("Yes", True), ("No", False)),
-                               default=True)._show())
+    return bool(
+        _ConfirmDialog(
+            _root(parent), title, message, buttons=(("Yes", True), ("No", False)), default=True
+        )._show()
+    )
 
 
 def askokcancel(title, message, parent=None, **kwargs):
-    return bool(_ConfirmDialog(_root(parent), title, message,
-                               buttons=(("OK", True), ("Cancel", False)),
-                               default=True)._show())
+    return bool(
+        _ConfirmDialog(
+            _root(parent), title, message, buttons=(("OK", True), ("Cancel", False)), default=True
+        )._show()
+    )
 
 
 def askyesnocancel(title, message, parent=None, **kwargs):
     return _ConfirmDialog(
-        _root(parent), title, message,
+        _root(parent),
+        title,
+        message,
         buttons=(("Yes", True), ("No", False), ("Cancel", None)),
         default=True,
     )._show()

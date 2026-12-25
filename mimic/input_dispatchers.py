@@ -86,17 +86,34 @@ if os.name == "nt":
 
 class HardwareInputDispatcher:
     VK_MAP: Dict[str, int] = {
-        "enter": 0x0D, "return": 0x0D,
+        "enter": 0x0D,
+        "return": 0x0D,
         "tab": 0x09,
-        "esc": 0x1B, "escape": 0x1B,
+        "esc": 0x1B,
+        "escape": 0x1B,
         "space": 0x20,
         "backspace": 0x08,
         "delete": 0x2E,
-        "up": 0x26, "down": 0x28, "left": 0x25, "right": 0x27,
-        "shift": 0x10, "ctrl": 0x11, "control": 0x11, "alt": 0x12,
-        "f1": 0x70, "f2": 0x71, "f3": 0x72, "f4": 0x73, "f5": 0x74,
-        "f6": 0x75, "f7": 0x76, "f8": 0x77, "f9": 0x78, "f10": 0x79,
-        "f11": 0x7A, "f12": 0x7B,
+        "up": 0x26,
+        "down": 0x28,
+        "left": 0x25,
+        "right": 0x27,
+        "shift": 0x10,
+        "ctrl": 0x11,
+        "control": 0x11,
+        "alt": 0x12,
+        "f1": 0x70,
+        "f2": 0x71,
+        "f3": 0x72,
+        "f4": 0x73,
+        "f5": 0x74,
+        "f6": 0x75,
+        "f7": 0x76,
+        "f8": 0x77,
+        "f9": 0x78,
+        "f10": 0x79,
+        "f11": 0x7A,
+        "f12": 0x7B,
     }
 
     EXTENDED_VKS = {0x26, 0x28, 0x25, 0x27, 0x2E, 0x2D, 0x24, 0x23, 0x21, 0x22}
@@ -203,7 +220,9 @@ class HardwareInputDispatcher:
         cls._send_input(inp)
 
     @classmethod
-    def mouse_click(cls, x: int, y: int, button: str = "left", clicks: int = 1, interval: float = 0.05):
+    def mouse_click(
+        cls, x: int, y: int, button: str = "left", clicks: int = 1, interval: float = 0.05
+    ):
         for i in range(max(1, clicks)):
             cls.mouse_down(x, y, button=button)
             time.sleep(0.045)
@@ -264,12 +283,18 @@ class HardwareInputDispatcher:
                 code = ord(ch)
                 down_inp = INPUT(
                     type=INPUT_KEYBOARD,
-                    ki=KEYBDINPUT(wVk=0, wScan=code, dwFlags=KEYEVENTF_UNICODE, time=0, dwExtraInfo=None),
+                    ki=KEYBDINPUT(
+                        wVk=0, wScan=code, dwFlags=KEYEVENTF_UNICODE, time=0, dwExtraInfo=None
+                    ),
                 )
                 up_inp = INPUT(
                     type=INPUT_KEYBOARD,
                     ki=KEYBDINPUT(
-                        wVk=0, wScan=code, dwFlags=KEYEVENTF_UNICODE | KEYEVENTF_KEYUP, time=0, dwExtraInfo=None
+                        wVk=0,
+                        wScan=code,
+                        dwFlags=KEYEVENTF_UNICODE | KEYEVENTF_KEYUP,
+                        time=0,
+                        dwExtraInfo=None,
                     ),
                 )
                 cls._send_input(down_inp)
@@ -356,7 +381,15 @@ class BackgroundInputDispatcher:
         return win32con.WM_LBUTTONDOWN, win32con.WM_LBUTTONUP, win32con.MK_LBUTTON
 
     @classmethod
-    def mouse_move(cls, hwnd: int, x: int, y: int, sync: bool = False, spoof_active: bool = False, use_child: bool = False):
+    def mouse_move(
+        cls,
+        hwnd: int,
+        x: int,
+        y: int,
+        sync: bool = False,
+        spoof_active: bool = False,
+        use_child: bool = False,
+    ):
         target = cls._resolve_target_hwnd(hwnd, use_child)
         if spoof_active:
             cls._spoof_activate(target)
@@ -366,11 +399,22 @@ class BackgroundInputDispatcher:
         fn = win32gui.SendMessage if sync else win32api.PostMessage
         if spoof_active:
             win32gui.SendMessage(target, win32con.WM_NCHITTEST, 0, screen_lparam)
-            win32gui.SendMessage(target, win32con.WM_SETCURSOR, target, win32api.MAKELONG(1, win32con.WM_MOUSEMOVE))
+            win32gui.SendMessage(
+                target, win32con.WM_SETCURSOR, target, win32api.MAKELONG(1, win32con.WM_MOUSEMOVE)
+            )
         fn(target, win32con.WM_MOUSEMOVE, 0, lparam)
 
     @classmethod
-    def mouse_down(cls, hwnd: int, x: int, y: int, button: str = "left", sync: bool = False, spoof_active: bool = False, use_child: bool = False):
+    def mouse_down(
+        cls,
+        hwnd: int,
+        x: int,
+        y: int,
+        button: str = "left",
+        sync: bool = False,
+        spoof_active: bool = False,
+        use_child: bool = False,
+    ):
         target = cls._resolve_target_hwnd(hwnd, use_child)
         if spoof_active:
             cls._spoof_activate(target)
@@ -388,12 +432,25 @@ class BackgroundInputDispatcher:
         fn = win32gui.SendMessage if sync else win32api.PostMessage
         if spoof_active:
             win32gui.SendMessage(target, win32con.WM_NCHITTEST, 0, screen_lparam)
-            win32gui.SendMessage(target, win32con.WM_SETCURSOR, target, win32api.MAKELONG(1, down_msg))
-            win32gui.SendMessage(target, win32con.WM_MOUSEACTIVATE, hwnd, win32api.MAKELONG(1, down_msg))
+            win32gui.SendMessage(
+                target, win32con.WM_SETCURSOR, target, win32api.MAKELONG(1, down_msg)
+            )
+            win32gui.SendMessage(
+                target, win32con.WM_MOUSEACTIVATE, hwnd, win32api.MAKELONG(1, down_msg)
+            )
         fn(target, down_msg, mk_flag, lparam)
 
     @classmethod
-    def mouse_up(cls, hwnd: int, x: int, y: int, button: str = "left", sync: bool = False, spoof_active: bool = False, use_child: bool = False):
+    def mouse_up(
+        cls,
+        hwnd: int,
+        x: int,
+        y: int,
+        button: str = "left",
+        sync: bool = False,
+        spoof_active: bool = False,
+        use_child: bool = False,
+    ):
         target = cls._resolve_target_hwnd(hwnd, use_child)
         cx, cy = cls._to_client_xy(target, x, y)
         lparam = cls._pack_signed_lparam(cx, cy)
@@ -409,7 +466,18 @@ class BackgroundInputDispatcher:
                 cls._saved_cursor = None
 
     @classmethod
-    def mouse_click(cls, hwnd: int, x: int, y: int, button: str = "left", clicks: int = 1, interval: float = 0.05, sync: bool = False, spoof_active: bool = False, use_child: bool = False):
+    def mouse_click(
+        cls,
+        hwnd: int,
+        x: int,
+        y: int,
+        button: str = "left",
+        clicks: int = 1,
+        interval: float = 0.05,
+        sync: bool = False,
+        spoof_active: bool = False,
+        use_child: bool = False,
+    ):
         target = cls._resolve_target_hwnd(hwnd, use_child)
         if spoof_active:
             cls._spoof_activate(target)
@@ -434,11 +502,20 @@ class BackgroundInputDispatcher:
             for i in range(max(1, clicks)):
                 if spoof_active:
                     win32gui.SendMessage(target, win32con.WM_NCHITTEST, 0, screen_lparam)
-                    win32gui.SendMessage(target, win32con.WM_SETCURSOR, target, win32api.MAKELONG(1, win32con.WM_MOUSEMOVE))
+                    win32gui.SendMessage(
+                        target,
+                        win32con.WM_SETCURSOR,
+                        target,
+                        win32api.MAKELONG(1, win32con.WM_MOUSEMOVE),
+                    )
                 fn(target, win32con.WM_MOUSEMOVE, 0, lparam)
                 if spoof_active:
-                    win32gui.SendMessage(target, win32con.WM_SETCURSOR, target, win32api.MAKELONG(1, down_msg))
-                    win32gui.SendMessage(target, win32con.WM_MOUSEACTIVATE, hwnd, win32api.MAKELONG(1, down_msg))
+                    win32gui.SendMessage(
+                        target, win32con.WM_SETCURSOR, target, win32api.MAKELONG(1, down_msg)
+                    )
+                    win32gui.SendMessage(
+                        target, win32con.WM_MOUSEACTIVATE, hwnd, win32api.MAKELONG(1, down_msg)
+                    )
                 fn(target, down_msg, mk_flag, lparam)
                 time.sleep(0.045)
                 fn(target, up_msg, 0, lparam)
@@ -470,14 +547,21 @@ class BackgroundInputDispatcher:
                 return
             left, top, _right, _bot = win32gui.GetWindowRect(hwnd)
             win32gui.SetWindowPos(
-                hwnd, 0, left + dx, top + dy, 0, 0,
+                hwnd,
+                0,
+                left + dx,
+                top + dy,
+                0,
+                0,
                 SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE,
             )
         except Exception:
             pass
 
     @classmethod
-    def _window_mouse_msg(cls, target: int, msg: int, rx: int, ry: int, wparam: int = 0, sync: bool = True):
+    def _window_mouse_msg(
+        cls, target: int, msg: int, rx: int, ry: int, wparam: int = 0, sync: bool = True
+    ):
         lparam = cls._pack_signed_lparam(rx, ry)
         fn = win32gui.SendMessage if sync else win32api.PostMessage
         fn(target, msg, wparam, lparam)
@@ -490,16 +574,19 @@ class BackgroundInputDispatcher:
         try:
             left, top, right, bot = rect
             win32gui.SetWindowPos(
-                hwnd, 0, int(left), int(top), int(right - left), int(bot - top),
+                hwnd,
+                0,
+                int(left),
+                int(top),
+                int(right - left),
+                int(bot - top),
                 SWP_NOZORDER | SWP_NOACTIVATE,
             )
         except Exception:
             pass
 
     @classmethod
-    def _shift_target(
-        cls, hwnd: int, rx: int, ry: int, use_child: bool
-    ) -> Tuple[int, int, int]:
+    def _shift_target(cls, hwnd: int, rx: int, ry: int, use_child: bool) -> Tuple[int, int, int]:
         """Resolve the message target, activate it and move the window.
 
         Returns ``(target, screen_x, screen_y)`` where the screen coordinates
@@ -517,46 +604,84 @@ class BackgroundInputDispatcher:
 
     @classmethod
     def _window_click_messages(
-        cls, target: int, hwnd: int, sx: int, sy: int, rx: int, ry: int,
-        down_msg: int, mk_flag: int, sync: bool,
+        cls,
+        target: int,
+        hwnd: int,
+        sx: int,
+        sy: int,
+        rx: int,
+        ry: int,
+        down_msg: int,
+        mk_flag: int,
+        sync: bool,
     ):
         screen_lparam = cls._pack_signed_lparam(sx, sy)
         lparam = cls._pack_signed_lparam(rx, ry)
         fn = win32gui.SendMessage if sync else win32api.PostMessage
         win32gui.SendMessage(target, win32con.WM_NCHITTEST, 0, screen_lparam)
-        win32gui.SendMessage(target, win32con.WM_SETCURSOR, target, win32api.MAKELONG(1, win32con.WM_MOUSEMOVE))
+        win32gui.SendMessage(
+            target, win32con.WM_SETCURSOR, target, win32api.MAKELONG(1, win32con.WM_MOUSEMOVE)
+        )
         fn(target, win32con.WM_MOUSEMOVE, 0, lparam)
         win32gui.SendMessage(target, win32con.WM_SETCURSOR, target, win32api.MAKELONG(1, down_msg))
-        win32gui.SendMessage(target, win32con.WM_MOUSEACTIVATE, hwnd, win32api.MAKELONG(1, down_msg))
+        win32gui.SendMessage(
+            target, win32con.WM_MOUSEACTIVATE, hwnd, win32api.MAKELONG(1, down_msg)
+        )
         fn(target, down_msg, mk_flag, lparam)
 
     @classmethod
-    def mouse_move_window(cls, hwnd: int, rx: int, ry: int, sync: bool = True, use_child: bool = True):
+    def mouse_move_window(
+        cls, hwnd: int, rx: int, ry: int, sync: bool = True, use_child: bool = True
+    ):
         target, sx, sy = cls._shift_target(hwnd, rx, ry, use_child)
         screen_lparam = cls._pack_signed_lparam(sx, sy)
         lparam = cls._pack_signed_lparam(rx, ry)
         fn = win32gui.SendMessage if sync else win32api.PostMessage
         win32gui.SendMessage(target, win32con.WM_NCHITTEST, 0, screen_lparam)
-        win32gui.SendMessage(target, win32con.WM_SETCURSOR, target, win32api.MAKELONG(1, win32con.WM_MOUSEMOVE))
+        win32gui.SendMessage(
+            target, win32con.WM_SETCURSOR, target, win32api.MAKELONG(1, win32con.WM_MOUSEMOVE)
+        )
         fn(target, win32con.WM_MOUSEMOVE, 0, lparam)
 
     @classmethod
-    def mouse_down_window(cls, hwnd: int, rx: int, ry: int, button: str = "left", sync: bool = True, use_child: bool = True):
+    def mouse_down_window(
+        cls,
+        hwnd: int,
+        rx: int,
+        ry: int,
+        button: str = "left",
+        sync: bool = True,
+        use_child: bool = True,
+    ):
         target, sx, sy = cls._shift_target(hwnd, rx, ry, use_child)
         time.sleep(0.05)
         down_msg, _, mk_flag = cls._button_msgs(button)
         cls._window_click_messages(target, hwnd, sx, sy, rx, ry, down_msg, mk_flag, sync)
 
     @classmethod
-    def mouse_up_window(cls, hwnd: int, rx: int, ry: int, button: str = "left", sync: bool = True, use_child: bool = True):
+    def mouse_up_window(
+        cls,
+        hwnd: int,
+        rx: int,
+        ry: int,
+        button: str = "left",
+        sync: bool = True,
+        use_child: bool = True,
+    ):
         target = cls._resolve_target_hwnd(hwnd, use_child)
         _, up_msg, _ = cls._button_msgs(button)
         cls._window_mouse_msg(target, up_msg, rx, ry, 0, sync)
 
     @classmethod
     def mouse_click_window(
-        cls, hwnd: int, rx: int, ry: int, button: str = "left",
-        clicks: int = 1, interval: float = 0.05, sync: bool = True,
+        cls,
+        hwnd: int,
+        rx: int,
+        ry: int,
+        button: str = "left",
+        clicks: int = 1,
+        interval: float = 0.05,
+        sync: bool = True,
         use_child: bool = True,
     ):
         target, sx, sy = cls._shift_target(hwnd, rx, ry, use_child)
@@ -584,7 +709,14 @@ class BackgroundInputDispatcher:
         return None
 
     @classmethod
-    def key_press(cls, hwnd: int, key: str, sync: bool = False, spoof_active: bool = False, use_child: bool = False):
+    def key_press(
+        cls,
+        hwnd: int,
+        key: str,
+        sync: bool = False,
+        spoof_active: bool = False,
+        use_child: bool = False,
+    ):
         target = cls._resolve_target_hwnd(hwnd, use_child)
         if spoof_active:
             cls._spoof_activate(target)
@@ -601,7 +733,15 @@ class BackgroundInputDispatcher:
             fn(target, win32con.WM_CHAR, ord(key[0]), 1)
 
     @classmethod
-    def key_write(cls, hwnd: int, text: str, interval: float = 0.02, sync: bool = False, spoof_active: bool = False, use_child: bool = False):
+    def key_write(
+        cls,
+        hwnd: int,
+        text: str,
+        interval: float = 0.02,
+        sync: bool = False,
+        spoof_active: bool = False,
+        use_child: bool = False,
+    ):
         target = cls._resolve_target_hwnd(hwnd, use_child)
         if spoof_active:
             cls._spoof_activate(target)

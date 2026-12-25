@@ -43,7 +43,14 @@ pyautogui.FAILSAFE = True
 
 #: Actions handled by :meth:`MacroWorker._run_system_action` rather than the
 #: mouse/keyboard input dispatchers.
-SYSTEM_ACTIONS = {"window_move", "window_resize", "window_activate", "run_command", "open_url", "scroll"}
+SYSTEM_ACTIONS = {
+    "window_move",
+    "window_resize",
+    "window_activate",
+    "run_command",
+    "open_url",
+    "scroll",
+}
 
 # Match rectangles are shown on the scan visualizer for a short time only.
 MATCH_TTL = 2.5
@@ -65,9 +72,7 @@ def _resolve_region(
     except (TypeError, ValueError):
         return None
     if trigger.target_window and trigger.target_window != "Full Monitor":
-        sx, sy = scale_factors(
-            trigger.window_size, (int(screen_shape[1]), int(screen_shape[0]))
-        )
+        sx, sy = scale_factors(trigger.window_size, (int(screen_shape[1]), int(screen_shape[0])))
         rx = int(rx * sx)
         ry = int(ry * sy)
         rw = max(1, int(rw * sx))
@@ -126,7 +131,9 @@ class MacroWorker:
 
     @property
     def is_enabled(self) -> bool:
-        return self._thread is not None and self._thread.is_alive() and not self._stop_event.is_set()
+        return (
+            self._thread is not None and self._thread.is_alive() and not self._stop_event.is_set()
+        )
 
     @property
     def is_running_actions(self) -> bool:
@@ -365,7 +372,9 @@ class MacroWorker:
         return None
 
     # ------------------------------------------------------------ actions
-    def _locate_for_action(self, params: Dict[str, Any], target_win: str) -> Optional[Tuple[int, int]]:
+    def _locate_for_action(
+        self, params: Dict[str, Any], target_win: str
+    ) -> Optional[Tuple[int, int]]:
         template_path = abs_path(self.macro.trigger.template_path)
         if not template_path:
             return None
@@ -402,7 +411,9 @@ class MacroWorker:
                 BackgroundInputDispatcher.mouse_move_window(target_hwnd, rx, ry, sync=True)
             elif act.type == "mouse_click":
                 BackgroundInputDispatcher.mouse_click_window(
-                    target_hwnd, rx, ry,
+                    target_hwnd,
+                    rx,
+                    ry,
                     button=p.get("button", "left"),
                     clicks=int(p.get("clicks", 1)),
                     interval=float(p.get("interval", 0.05)),
@@ -422,8 +433,12 @@ class MacroWorker:
                 )
             elif act.type == "key_write":
                 BackgroundInputDispatcher.key_write(
-                    target_hwnd, p.get("text", ""), interval=float(p.get("interval", 0.02)),
-                    sync=True, spoof_active=True, use_child=True,
+                    target_hwnd,
+                    p.get("text", ""),
+                    interval=float(p.get("interval", 0.02)),
+                    sync=True,
+                    spoof_active=True,
+                    use_child=True,
                 )
             return
 
@@ -434,7 +449,8 @@ class MacroWorker:
                 HardwareInputDispatcher.mouse_move(x, y)
             elif act.type == "mouse_click":
                 HardwareInputDispatcher.mouse_click(
-                    x, y,
+                    x,
+                    y,
                     button=p.get("button", "left"),
                     clicks=int(p.get("clicks", 1)),
                     interval=float(p.get("interval", 0.05)),
@@ -446,7 +462,9 @@ class MacroWorker:
             elif act.type == "key_press":
                 HardwareInputDispatcher.key_press(p.get("key", "enter"))
             elif act.type == "key_write":
-                HardwareInputDispatcher.key_write(p.get("text", ""), interval=float(p.get("interval", 0.02)))
+                HardwareInputDispatcher.key_write(
+                    p.get("text", ""), interval=float(p.get("interval", 0.02))
+                )
             return
 
         if method == "focus_restore_sendinput" and os.name == "nt":
@@ -459,7 +477,8 @@ class MacroWorker:
                     HardwareInputDispatcher.mouse_move(x, y)
                 elif act.type == "mouse_click":
                     HardwareInputDispatcher.mouse_click(
-                        x, y,
+                        x,
+                        y,
                         button=p.get("button", "left"),
                         clicks=int(p.get("clicks", 1)),
                         interval=float(p.get("interval", 0.05)),
@@ -471,7 +490,9 @@ class MacroWorker:
                 elif act.type == "key_press":
                     HardwareInputDispatcher.key_press(p.get("key", "enter"))
                 elif act.type == "key_write":
-                    HardwareInputDispatcher.key_write(p.get("text", ""), interval=float(p.get("interval", 0.02)))
+                    HardwareInputDispatcher.key_write(
+                        p.get("text", ""), interval=float(p.get("interval", 0.02))
+                    )
             finally:
                 if HAS_WIN32 and prev_cursor:
                     try:
@@ -485,38 +506,80 @@ class MacroWorker:
                         pass
             return
 
-        if method in ("sendmessage_activate", "postmessage_child", "postmessage") and target_hwnd is not None and HAS_WIN32:
+        if (
+            method in ("sendmessage_activate", "postmessage_child", "postmessage")
+            and target_hwnd is not None
+            and HAS_WIN32
+        ):
             sync = method == "sendmessage_activate"
             spoof_active = method == "sendmessage_activate"
             use_child = method in ("sendmessage_activate", "postmessage_child")
 
             if act.type == "mouse_move":
-                BackgroundInputDispatcher.mouse_move(target_hwnd, x, y, sync=sync, spoof_active=spoof_active, use_child=use_child)
+                BackgroundInputDispatcher.mouse_move(
+                    target_hwnd, x, y, sync=sync, spoof_active=spoof_active, use_child=use_child
+                )
             elif act.type == "mouse_click":
                 BackgroundInputDispatcher.mouse_click(
-                    target_hwnd, x, y,
+                    target_hwnd,
+                    x,
+                    y,
                     button=p.get("button", "left"),
                     clicks=int(p.get("clicks", 1)),
                     interval=float(p.get("interval", 0.05)),
-                    sync=sync, spoof_active=spoof_active, use_child=use_child,
+                    sync=sync,
+                    spoof_active=spoof_active,
+                    use_child=use_child,
                 )
             elif act.type == "mouse_down":
-                BackgroundInputDispatcher.mouse_down(target_hwnd, x, y, button=p.get("button", "left"), sync=sync, spoof_active=spoof_active, use_child=use_child)
+                BackgroundInputDispatcher.mouse_down(
+                    target_hwnd,
+                    x,
+                    y,
+                    button=p.get("button", "left"),
+                    sync=sync,
+                    spoof_active=spoof_active,
+                    use_child=use_child,
+                )
             elif act.type == "mouse_up":
-                BackgroundInputDispatcher.mouse_up(target_hwnd, x, y, button=p.get("button", "left"), sync=sync, spoof_active=spoof_active, use_child=use_child)
+                BackgroundInputDispatcher.mouse_up(
+                    target_hwnd,
+                    x,
+                    y,
+                    button=p.get("button", "left"),
+                    sync=sync,
+                    spoof_active=spoof_active,
+                    use_child=use_child,
+                )
             elif act.type == "key_press":
-                BackgroundInputDispatcher.key_press(target_hwnd, p.get("key", "enter"), sync=sync, spoof_active=spoof_active, use_child=use_child)
+                BackgroundInputDispatcher.key_press(
+                    target_hwnd,
+                    p.get("key", "enter"),
+                    sync=sync,
+                    spoof_active=spoof_active,
+                    use_child=use_child,
+                )
             elif act.type == "key_write":
                 BackgroundInputDispatcher.key_write(
-                    target_hwnd, p.get("text", ""), interval=float(p.get("interval", 0.02)),
-                    sync=sync, spoof_active=spoof_active, use_child=use_child,
+                    target_hwnd,
+                    p.get("text", ""),
+                    interval=float(p.get("interval", 0.02)),
+                    sync=sync,
+                    spoof_active=spoof_active,
+                    use_child=use_child,
                 )
             return
 
         if act.type == "mouse_move":
             pyautogui.moveTo(x, y, duration=float(p.get("duration", 0.1)))
         elif act.type == "mouse_click":
-            pyautogui.click(x=x, y=y, clicks=int(p.get("clicks", 1)), interval=float(p.get("interval", 0.05)), button=p.get("button", "left"))
+            pyautogui.click(
+                x=x,
+                y=y,
+                clicks=int(p.get("clicks", 1)),
+                interval=float(p.get("interval", 0.05)),
+                button=p.get("button", "left"),
+            )
         elif act.type == "mouse_down":
             pyautogui.mouseDown(x=x, y=y, button=p.get("button", "left"))
         elif act.type == "mouse_up":
@@ -554,7 +617,9 @@ class MacroWorker:
                     return False
                 hwnd = self._resolve_window(target_win, p.get("window", ""))
                 if not hwnd:
-                    self.log(f"[{self.macro.name}]   Window not found: {p.get('window') or target_win}")
+                    self.log(
+                        f"[{self.macro.name}]   Window not found: {p.get('window') or target_win}"
+                    )
                     return False
                 if act.type == "window_activate":
                     win32gui.SetForegroundWindow(hwnd)
@@ -634,9 +699,7 @@ class MacroWorker:
         if target_win != "Full Monitor":
             try:
                 screen, origin = self._capture(m.trigger)
-                scale = scale_factors(
-                    m.trigger.window_size, (screen.shape[1], screen.shape[0])
-                )
+                scale = scale_factors(m.trigger.window_size, (screen.shape[1], screen.shape[0]))
             except Exception:
                 origin, scale = (0, 0), (1.0, 1.0)
 
@@ -681,16 +744,22 @@ class MacroWorker:
                 else:
                     x, y = mx, my
 
-                if act.type in ("mouse_click", "mouse_move", "mouse_down", "mouse_up") and p.get("use_macro_image"):
+                if act.type in ("mouse_click", "mouse_move", "mouse_down", "mouse_up") and p.get(
+                    "use_macro_image"
+                ):
                     found_pos = self._locate_for_action(p, target_win)
                     if found_pos is None:
-                        self.log(f"[{m.name}]   [{idx}/{len(m.actions)}] Macro image not found, skipping.")
+                        self.log(
+                            f"[{m.name}]   [{idx}/{len(m.actions)}] Macro image not found, skipping."
+                        )
                         continue
                     x = found_pos[0] + int(int(p.get("offset_x", 0)) * scale[0])
                     y = found_pos[1] + int(int(p.get("offset_y", 0)) * scale[1])
 
                 self.log(f"[{m.name}]   [{idx}/{len(m.actions)}] ({method}) {act.summary()}")
-                self._dispatch_action(act, int(x), int(y), hwnd, method, focus=focus_each, origin=origin)
+                self._dispatch_action(
+                    act, int(x), int(y), hwnd, method, focus=focus_each, origin=origin
+                )
 
                 wait_after = float(p.get("wait_after", 0.0) or 0.0)
                 if wait_after > 0:
