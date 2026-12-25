@@ -4,7 +4,7 @@ import json
 import os
 from typing import Any, Dict
 
-from .paths import SETTINGS_FILE, ensure_dirs
+from .paths import SETTINGS_FILE, atomic_write_json, ensure_dirs
 
 DEFAULTS: Dict[str, Any] = {
     "geometry": "1040x720",
@@ -38,8 +38,6 @@ def load_settings() -> Dict[str, Any]:
 def save_settings(data: Dict[str, Any]) -> None:
     ensure_dirs()
     try:
-        os.makedirs(os.path.dirname(SETTINGS_FILE), exist_ok=True)
-        with open(SETTINGS_FILE, "w", encoding="utf-8") as fh:
-            json.dump(data, fh, indent=2)
+        atomic_write_json(SETTINGS_FILE, data)
     except OSError:
         pass

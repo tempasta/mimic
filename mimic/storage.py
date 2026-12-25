@@ -12,6 +12,7 @@ from .paths import (
     PROFILES_FILE,
     RECOVERY_FILE,
     abs_path,
+    atomic_write_json,
     ensure_dirs,
     profile_asset_dir,
     rel_path,
@@ -30,10 +31,7 @@ def state_to_dict(profiles: List[Profile], active: str) -> dict:
 
 
 def _write_state(profiles: List[Profile], active: str) -> None:
-    ensure_dirs()
-    os.makedirs(os.path.dirname(PROFILES_FILE), exist_ok=True)
-    with open(PROFILES_FILE, "w", encoding="utf-8") as fh:
-        json.dump(state_to_dict(profiles, active), fh, indent=2)
+    atomic_write_json(PROFILES_FILE, state_to_dict(profiles, active))
 
 
 def save_state(profiles: List[Profile], active: str) -> None:
@@ -69,9 +67,7 @@ def save_recovery(profiles: List[Profile], active: str) -> None:
     """Write an autosave snapshot used for crash recovery."""
     ensure_dirs()
     try:
-        os.makedirs(os.path.dirname(RECOVERY_FILE), exist_ok=True)
-        with open(RECOVERY_FILE, "w", encoding="utf-8") as fh:
-            json.dump(state_to_dict(profiles, active), fh, indent=2)
+        atomic_write_json(RECOVERY_FILE, state_to_dict(profiles, active))
     except OSError:
         pass
 

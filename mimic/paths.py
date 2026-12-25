@@ -5,6 +5,7 @@ application.  This folder is intentionally git-ignored so personal profiles
 and screenshots never get published.
 """
 
+import json
 import os
 import re
 import sys
@@ -31,6 +32,20 @@ LEGACY_ASSETS_DIR = os.path.join(BASE_DIR, "macro_assets")
 
 def ensure_dirs() -> None:
     os.makedirs(ASSETS_DIR, exist_ok=True)
+
+
+def atomic_write_json(path: str, data) -> None:
+    """Write *data* as JSON to *path* atomically.
+
+    Writes to a sibling ``.tmp`` file and then ``os.replace``s it over the
+    target, so a crash mid-write can never leave a truncated JSON file.
+    """
+    directory = os.path.dirname(path) or "."
+    os.makedirs(directory, exist_ok=True)
+    tmp = path + ".tmp"
+    with open(tmp, "w", encoding="utf-8") as fh:
+        json.dump(data, fh, indent=2)
+    os.replace(tmp, path)
 
 
 def abs_path(path: str) -> str:
