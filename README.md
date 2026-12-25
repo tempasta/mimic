@@ -103,6 +103,8 @@ data/
   profiles.json        # your profiles and macros
   settings.json        # window size, hotkeys, autosave, matching and macro defaults
   recovery.json        # unsaved-edit snapshot for crash recovery
+  stats.json           # per-macro run statistics (shown in the Run Stats dialog)
+  logs/mimic.log       # rotating diagnostic log
   assets/<profile>/    # captured template images
 ```
 
@@ -239,6 +241,39 @@ The string starts with `MIMIC1:` and is just zlib-compressed JSON in Base64. It 
 
 </details>
 
+### Conditionals and variables
+
+<details>
+<summary><b>Branch inside an action sequence</b></summary>
+<br>
+
+- **If Condition** runs one sub-list of steps when an image or text is found and an optional other list when it is not. Conditions can nest up to three levels deep.
+- **Capture Text** OCRs the screen and stores the text in a variable.
+- **Set Variable** stores a value (it can reference other variables).
+- **Type Text** substitutes `{variable}` placeholders before typing; `{{` types a literal `{`.
+
+</details>
+
+### Run statistics
+
+<details>
+<summary><b>Tune confidence and cooldowns from data</b></summary>
+<br>
+
+The **Run Stats** dialog shows, per macro, how many times it ran, how many cycles succeeded or failed, the average cycle duration and the last run. Stats persist to `data/stats.json` and are kept per profile. Deleting or renaming a profile or macro keeps the table consistent.
+
+</details>
+
+### Multi-scale matching
+
+<details>
+<summary><b>Image triggers that survive resizes</b></summary>
+<br>
+
+Matching is normally scale-sensitive: if the target window changes size, a captured template can miss. With multi-scale matching on (on by default), Mimic retries the template at 90% and 110% after the native size misses, and keeps the best-scoring match. Turn it off in App Settings if you need the extra speed.
+
+</details>
+
 ### Power tools
 
 <details>
@@ -282,14 +317,23 @@ The macro list has search, drag-to-reorder, an enable toggle, and each macro's h
 main.py                       # entry point
 assets/logo.svg               # app logo
 mimic/
-  app.py                      # Tk application, profiles and macro UI
+  app.py                      # MacroApp: composition, lifecycle, hotkeys, autosave, undo
+  profiles_ui.py              # profile panel and import/export UI (mixin)
+  macro_list.py               # macro tree, drag-reorder, status ticking, macro CRUD (mixin)
+  macro_form.py               # macro configuration form and window/region pickers (mixin)
+  actions_ui.py               # action list and editor operations (mixin)
+  log_console.py              # console panel with filters (mixin)
+  ui_common.py                # shared tooltip widget
+  actions_logic.py            # pure condition evaluation and variable substitution
   models.py                   # Action, MacroTrigger, Macro, Profile
   storage.py                  # profiles.json load/save, recovery, legacy migration
   settings.py                 # settings.json (geometry, hotkeys, autosave)
+  stats.py                    # per-macro run statistics (data/stats.json)
   importexport.py             # Base64 profile and macro import/export
-  capture.py                  # shared capture cache, DPI, grayscale matching
+  capture.py                  # shared capture cache, DPI, grayscale, multi-scale matching
   input_dispatchers.py        # SendInput and background message input
   worker.py                   # MacroWorker and MacroRunnerManager
+  logs.py                     # rotating file logging (data/logs/)
   hotkeys.py                  # global hotkey polling
   overlays.py                 # region snipper, point picker, scan overlay
   dialogs.py                  # action, trigger, settings, match, health, window, import/export dialogs
@@ -297,6 +341,7 @@ mimic/
   theme.py                    # dark palette and ttk styles
   version.py                  # app version
   paths.py                    # data locations and path helpers
+tests/                        # pytest suite (models, storage, paths, settings, import/export, stats, matching, actions logic)
 docs/images/                  # README screenshots
 ```
 
@@ -329,7 +374,15 @@ Tesseract is probably missing or not on `PATH`. Run `tesseract --version` in a t
 <summary><b>An image trigger misses by a few pixels</b></summary>
 <br>
 
-Lower the confidence a little, or open the scan visualizer and re-capture the region while it is on. Template matching is scale-sensitive, so capture at the resolution you plan to run at.
+Lower the confidence a little, or open the scan visualizer and re-capture the region while it is on. Template matching is scale-sensitive; multi-scale matching (on by default) retries at 90% and 110%, but a window resized far beyond that needs a fresh capture at the resolution you plan to run at.
+
+</details>
+
+<details>
+<summary><b>Something misfired and I don't know why</b></summary>
+<br>
+
+Open `data/logs/mimic.log`. Capture, OCR, persistence and worker-crash failures are all written there with timestamps (1 MB per file, 3 backups), even when the app itself stayed quiet.
 
 </details>
 

@@ -27,10 +27,12 @@ python main.py
 
 ## Architecture notes
 
-- `mimic/` is a flat package; module names in the README's "Project layout" are accurate and current.
-- Macro execution runs on **daemon worker threads** (`worker.py`, `capture.py`, `hotkeys.py`). Worker threads must never touch Tk directly — marshal UI updates through `widget.after(0, ...)` (see existing call sites in `app.py`).
-- Runtime data lives in `data/` next to `main.py` (profiles, settings, recovery, captured images), resolved by `mimic/paths.py` via `BASE_DIR`. It's git-ignored user state — never commit it.
-- Profile/macro import-export is a `MIMIC1:` prefix + Base64(zlib(JSON)) string (`importexport.py`). `storage.py` still migrates the legacy `UMC1:`/`macros.json` formats — don't break that path.
+- `mimic/` is a flat package. `app.py` composes `MacroApp` from UI mixins that live in `profiles_ui.py`, `macro_list.py`, `macro_form.py`, `actions_ui.py`, `log_console.py` (all mixins share the `MacroApp` instance via `self.*`), plus `ui_common.py`. The README "Project layout" section is accurate and current.
+- Pure logic that tests cover lives outside the UI: `actions_logic.py` (condition evaluation, `{variable}` substitution), `stats.py` (run counters, `data/stats.json`), `logs.py` (rotating file logging, `data/logs/mimic.log`).
+- Macro execution runs on **daemon worker threads** (`worker.py`, `capture.py`, `hotkeys.py`). Worker threads must never touch Tk directly — marshal UI updates through `widget.after(0, ...)` (see existing call sites in the UI mixins).
+- Runtime data lives in `data/` next to `main.py` (profiles, settings, recovery, stats, logs, captured images), resolved by `mimic/paths.py` via `BASE_DIR`. It's git-ignored user state — never commit it.
+- Profile/macro import-export is a `MIMIC1:` prefix + Base64(zlib(JSON)) string (`importexport.py`). Its payload keys are pinned by `test_export_schema_is_pinned` — bump `FORMAT_VERSION` and keep the old shape readable if you change it. `storage.py` still migrates the legacy `UMC1:`/`macros.json` formats — don't break that path.
+- New action types must be added in three places: `models.py` (`ACTION_INFO` + `summary()`), `worker.py` execution, and `dialogs.py` editor. Image paths inside action params (including nested condition branches) must be collected in `models.iter_image_paths` and remapped in `importexport.materialize_macros` or they silently drop out of exports.
 
 ## Git gotchas
 
