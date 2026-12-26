@@ -148,9 +148,10 @@ class MacroFormMixin:
         self.dynamic_trig_frame.columnconfigure(0, weight=1)
 
         # Left column holds the controls; the fixed-size preview hugs the
-        # right edge so wide windows do not leave it floating mid-panel.
+        # right edge.  sticky "new" pins the controls to the top so the tall
+        # preview never centers them and leaves an empty band above.
         self.controls_col = ttk.Frame(self.dynamic_trig_frame)
-        self.controls_col.grid(row=0, column=0, sticky="ew")
+        self.controls_col.grid(row=0, column=0, sticky="new")
 
         self.region_row = ttk.Frame(self.controls_col)
         self.snip_btn = ttk.Button(
@@ -175,12 +176,11 @@ class MacroFormMixin:
         self.conf_pct = ttk.Label(self.region_row, text="%")
         self.snip_btn.grid(row=0, column=0, sticky="w")
         self.clear_region_btn.grid(row=0, column=1, sticky="w", padx=(6, 0))
-        self.whole_screen_cb.grid(row=0, column=2, sticky="w", padx=(14, 0))
-        self.conf_lbl.grid(row=0, column=3, sticky="e", padx=(18, 0))
+        self.whole_screen_cb.grid(row=0, column=2, sticky="w", padx=(12, 0))
+        self.conf_lbl.grid(row=0, column=3, sticky="w", padx=(12, 0))
         self.conf_entry.grid(row=0, column=4, sticky="w", padx=(8, 0))
         self.conf_pct.grid(row=0, column=5, sticky="w", padx=(4, 0))
-        self.region_row.columnconfigure(2, weight=1)
-        self.region_row.grid(row=0, column=0, columnspan=2, sticky="ew", pady=(0, 6))
+        self.region_row.grid(row=0, column=0, columnspan=2, sticky="w", pady=(0, 4))
 
         self.text_row = ttk.Frame(self.controls_col)
         self.text_lbl = ttk.Label(
