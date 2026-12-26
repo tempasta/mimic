@@ -38,8 +38,11 @@ from .actions_logic import (
 )
 from .capture import (
     CAPTURE_CACHE,
+    FULL_MONITOR_TARGET,
     ScreenCapture,
     find_image_on_screen,
+    is_monitor_target,
+    is_window_target,
     load_template,
     match_template,
     scale_factors,
@@ -66,6 +69,29 @@ SYSTEM_ACTIONS = {
 # Match rectangles are shown on the scan visualizer for a short time only.
 MATCH_TTL = 2.5
 
+# Minimum seconds between two "target window is not open" log lines.
+MISSING_TARGET_LOG_INTERVAL = 3.0
+
+
+def check_target_ready(trigger: MacroTrigger) -> Optional[str]:
+    """Return None when the trigger's scan target is ready, else a problem string.
+
+    Window targets (a plain title or ``proc:<process.exe>``) must resolve to
+    an open, non-Mimic window; monitor targets (``Full Monitor``,
+    ``Default Monitor``, ``Monitor N``) are always ready.  Used by the UI to
+    prompt before starting a macro and by the worker to stop itself when the
+    target window closes mid-run.
+    """
+    target = (getattr(trigger, "target_window", "") or "").strip()
+    if is_window_target(target):
+        try:
+            hwnd = ScreenCapture.find_hwnd(target)
+        except Exception:
+            hwnd = None
+        if not hwnd:
+            return f"Target window '{target}' is not open."
+    return None
+
 
 def _resolve_region(
     trigger: MacroTrigger, screen_shape: Tuple[int, int]
@@ -73,8 +99,9 @@ def _resolve_region(
     """Resolve the macro's stored region into captured-image pixel coordinates.
 
     Regions are stored relative to the target window's client area when the
-    macro targets a window.  If the window was resized since the macro was
-    authored, coordinates are scaled proportionally.
+    macro targets a window; if the window was resized since the macro was
+    authored, coordinates are scaled proportionally.  Monitor targets are
+    fixed-size pseudo-windows, so no scaling is applied for them.
     """
     if not trigger.region:
         return None
@@ -82,7 +109,7 @@ def _resolve_region(
         rx, ry, rw, rh = (int(v) for v in trigger.region)
     except (TypeError, ValueError):
         return None
-    if trigger.target_window and trigger.target_window != "Full Monitor":
+    if is_window_target(trigger.target_window):
         sx, sy = scale_factors(trigger.window_size, (int(screen_shape[1]), int(screen_shape[0])))
         rx = int(rx * sx)
         ry = int(ry * sy)
@@ -111,10 +138,10 @@ def _region_view(
 
 
 def _fallback_point(trigger: MacroTrigger) -> Tuple[int, int]:
-    try:
-        screen, (ox, oy) = CAPTURE_CACHE.get(trigger.target_window)
-    except Exception:
+    frame = CAPTURE_CACHE.get(trigger.target_window)
+    if frame is None:
         return (0, 0)
+    screen, (ox, oy) = frame
     resolved = _resolve_region(trigger, (screen.shape[0], screen.shape[1]))
     if resolved is not None:
         rx, ry, rw, rh = resolved
@@ -143,6 +170,7 @@ class MacroWorker:
         self._paused: bool = False
         self._once: bool = False
         self._last_ocr = 0.0
+        self._last_missing_target_log = 0.0
         self._regex_cache: Dict[str, "re.Pattern"] = {}
         self.cooldown_until: float = 0.0
         self._match_lock = threading.Lock()
@@ -234,6 +262,32 @@ class MacroWorker:
     def resume(self):
         self._paused = False
 
+    # ------------------------------------------------- target readiness
+    def check_target_ready(self, trigger: Optional[MacroTrigger] = None) -> Optional[str]:
+        """None when the trigger's scan target is ready, else a problem string.
+
+        Delegates to the module-level :func:`check_target_ready`; pass no
+        trigger to check this worker's own macro target.
+        """
+        return check_target_ready(trigger or self.macro.trigger)
+
+    def _report_missing_target(self, problem: str) -> None:
+        """Log a missing-target problem, throttled, to UI log and module logger."""
+        now = time.time()
+        if now - self._last_missing_target_log < MISSING_TARGET_LOG_INTERVAL:
+            return
+        self._last_missing_target_log = now
+        self.log(f"[{self.macro.name}] {problem} Stopping.")
+        logger.warning("[%s] %s Stopping.", self.macro.name, problem)
+
+    def _target_missing(self, trigger: MacroTrigger) -> bool:
+        """True (after throttled logging) when the scan target is not ready."""
+        problem = check_target_ready(trigger)
+        if problem is None:
+            return False
+        self._report_missing_target(problem)
+        return True
+
     def _wait_with_stop(self, seconds: float) -> bool:
         deadline = time.time() + max(0.0, seconds)
         while time.time() < deadline:
@@ -246,10 +300,19 @@ class MacroWorker:
         return load_template(abs_path(path)) if path else None
 
     def _capture(self, trigger: MacroTrigger):
+        """Capture the trigger's target; None when the target cannot be resolved."""
         return CAPTURE_CACHE.get(trigger.target_window)
 
     def _view(self, trigger: MacroTrigger):
-        screen, origin = self._capture(trigger)
+        """Return the search image and its absolute top-left origin.
+
+        Returns ``None`` when the target cannot be captured (e.g. a window
+        target that is not open) — callers must not scan in that case.
+        """
+        frame = self._capture(trigger)
+        if frame is None:
+            return None
+        screen, origin = frame
         view, base = _region_view(trigger, screen, origin)
         return view, base
 
@@ -259,11 +322,16 @@ class MacroWorker:
             self.log(f"[{self.macro.name}] No template image configured.")
             return None
         try:
-            view, base = self._view(trigger)
+            view = self._view(trigger)
         except Exception as exc:
             self.log(f"[{self.macro.name}] Capture failed: {exc}")
             logger.warning("[%s] Capture failed: %s", self.macro.name, exc)
             return None
+        if view is None:
+            # Missing target window; the run loop reports/stops separately.
+            self._clear_match()
+            return None
+        view, base = view
 
         matches: List[Tuple[Tuple[int, int, float], Any]] = []
         for path in paths:
@@ -315,10 +383,14 @@ class MacroWorker:
         self._last_ocr = now
 
         try:
-            view, base = self._view(trigger)
+            view = self._view(trigger)
         except Exception as exc:
             logger.warning("[%s] Capture failed during OCR: %s", self.macro.name, exc)
             return None
+        if view is None:
+            self._clear_match()
+            return None
+        view, base = view
 
         gray = cv2.cvtColor(view, cv2.COLOR_BGR2GRAY)
         if gray.shape[1] < 400:
@@ -374,6 +446,10 @@ class MacroWorker:
                 if not self._wait_with_stop(0.1):
                     return None
                 continue
+            # A window target that closed mid-run stops the macro: re-check
+            # the target on every poll cycle.
+            if self._target_missing(trigger):
+                return None
 
             found = None
             if trigger.mode == "image":
@@ -619,7 +695,9 @@ class MacroWorker:
         if not title or title.lower() in ("macro target", "target"):
             title = target_win or ""
         if HAS_WIN32:
-            if not title or title == "Full Monitor":
+            # Monitor targets have no window handle; window actions fall back
+            # to the foreground window, same as "Full Monitor".
+            if not title or is_monitor_target(title):
                 try:
                     return win32gui.GetForegroundWindow()
                 except Exception:
@@ -709,26 +787,30 @@ class MacroWorker:
 
     def _execute_actions(self, matched_pos: Tuple[int, int], target_win: str, method: str):
         m = self.macro
-        hwnd = ScreenCapture.find_hwnd(target_win) if target_win != "Full Monitor" else None
+        # Monitor targets (Full Monitor / Default Monitor / Monitor N) have no
+        # hwnd; mouse/keyboard actions fall through the dispatchers to the
+        # SendInput-style absolute-coordinate path.
+        hwnd = ScreenCapture.find_hwnd(target_win) if is_window_target(target_win) else None
         # P8: focus the target once per cycle for hardware input.
         if method == "sendinput" and hwnd:
             HardwareInputDispatcher.ensure_window_focused(hwnd)
         focus_each = method not in ("sendinput", "shift_window_activate")
 
-        # Window-relative action coordinates: convert stored coordinates into
+        # Target-relative action coordinates: convert stored coordinates into
         # screen space using the live capture origin, scaling if the window
-        # size changed since the macro was authored.
+        # size changed since the macro was authored.  Monitor targets have a
+        # fixed rect (window_size is None), so no scaling applies to them.
         origin = (0, 0)
         scale = (1.0, 1.0)
-        if target_win != "Full Monitor":
-            try:
-                screen, origin = self._capture(m.trigger)
+        if target_win != FULL_MONITOR_TARGET:
+            frame = self._capture(m.trigger)
+            if frame is not None:
+                screen, origin = frame
                 scale = scale_factors(m.trigger.window_size, (screen.shape[1], screen.shape[0]))
-            except Exception as exc:
+            else:
                 logger.warning(
-                    "[%s] Capture failed; actions use absolute screen coordinates: %s",
+                    "[%s] Capture failed; actions use absolute screen coordinates.",
                     m.name,
-                    exc,
                 )
                 origin, scale = (0, 0), (1.0, 1.0)
 
@@ -895,10 +977,14 @@ class MacroWorker:
         checks or the recognized OCR text for text checks.
         """
         try:
-            view, _base = self._view(self.macro.trigger)
+            view = self._view(self.macro.trigger)
         except Exception as exc:
             logger.warning("[%s] Condition capture failed: %s", self.macro.name, exc)
             return False, None
+        if view is None:
+            # Missing target window: conditions simply do not match.
+            return False, None
+        view, _base = view
         if check == "text":
             text = self._ocr_view_text(view)
             if not target_text:
@@ -915,11 +1001,13 @@ class MacroWorker:
     def _capture_ocr_text(self) -> str:
         """OCR the macro's current view and return the recognized text."""
         try:
-            view, _base = self._view(self.macro.trigger)
+            view = self._view(self.macro.trigger)
         except Exception as exc:
             logger.warning("[%s] Capture failed during text capture: %s", self.macro.name, exc)
             return ""
-        return self._ocr_view_text(view)
+        if view is None:
+            return ""
+        return self._ocr_view_text(view[0])
 
     def _ocr_view_text(self, view: "cv2.Mat") -> str:
         """Run OCR over a captured view, mirroring find_text preprocessing."""
@@ -953,6 +1041,11 @@ class MacroWorker:
                     break
                 if trig.stop_after_seconds and time.time() - start_time >= trig.stop_after_seconds:
                     self.log(f"[{m.name}] Reached time limit ({trig.stop_after_seconds}s).")
+                    break
+                # Re-resolve the target every cycle: a window-targeted macro
+                # whose window is gone stops itself (monitor targets, unlike
+                # windows, always exist and are never checked).
+                if self._target_missing(trig):
                     break
 
                 iteration += 1
@@ -1083,6 +1176,14 @@ class MacroRunnerManager:
         w = self.workers.get(macro_name)
         return w.last_match() if w else None
 
+    def check_target_ready(self, trigger: MacroTrigger) -> Optional[str]:
+        """None when the trigger's scan target is ready, else a problem string.
+
+        UI hook: call this before starting a macro to prompt the user when
+        e.g. the target window is not open (see :func:`check_target_ready`).
+        """
+        return check_target_ready(trigger)
+
     def start(self, macro: Macro):
         self.stop(macro.name)
         worker = self._new_worker(macro)
@@ -1142,10 +1243,14 @@ def test_macro_match(macro: Macro) -> Dict[str, Any]:
         return result
 
     try:
-        screen, origin = CAPTURE_CACHE.get(trig.target_window)
+        frame = CAPTURE_CACHE.get(trig.target_window)
     except Exception as exc:
         result["error"] = f"Capture failed: {exc}"
         return result
+    if frame is None:
+        result["error"] = f"Target window '{trig.target_window}' is not open."
+        return result
+    screen, origin = frame
 
     view, base = _region_view(trig, screen, origin)
 

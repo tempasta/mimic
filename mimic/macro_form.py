@@ -8,7 +8,15 @@ from .themed_dialogs import messagebox
 from typing import Optional, Tuple
 
 from . import stats
-from .capture import ScreenCapture
+from .capture import (
+    FULL_MONITOR_TARGET,
+    ScreenCapture,
+    is_monitor_target,
+    is_window_target,
+    monitor_display_from_stable,
+    monitor_rect,
+    monitor_stable_from_display,
+)
 from .dialogs import TriggerAdvancedDialog, WindowPickerDialog
 from .models import (
     Macro,
@@ -104,7 +112,7 @@ class MacroFormMixin:
         self.whole_screen_var = tk.BooleanVar(value=False)
         self.whole_screen_cb = ttk.Checkbutton(
             self.region_row,
-            text="Whole screen",
+            text="Scan entire target",
             variable=self.whole_screen_var,
         )
 
@@ -243,7 +251,7 @@ class MacroFormMixin:
         try:
             self.name_var.set("")
             self.mode_var.set(trigger_mode_label("image"))
-            self.win_var.set("Full Monitor")
+            self.win_var.set(FULL_MONITOR_TARGET)
             self.input_method_var.set(
                 input_method_label(
                     self.settings.get("default_input_method", "sendmessage_activate")
@@ -304,7 +312,11 @@ class MacroFormMixin:
         try:
             self.name_var.set(m.name)
             self.mode_var.set(trigger_mode_label(m.trigger.mode))
-            self.win_var.set(m.trigger.target_window)
+            # Monitor targets are stored under stable names but shown with
+            # their live size ("Monitor 2 (1920x1080)"); window titles and
+            # "Full Monitor" are stored and displayed verbatim.
+            display = monitor_display_from_stable(m.trigger.target_window)
+            self.win_var.set(display or m.trigger.target_window)
             self.input_method_var.set(input_method_label(m.trigger.input_method))
             self.cooldown_var.set(str(m.trigger.cooldown_seconds))
             self.conf_var.set(str(round(m.trigger.confidence * 100)))
@@ -334,13 +346,16 @@ class MacroFormMixin:
         m.name = new_name
         m.trigger.mode = trigger_mode_key(self.mode_var.get())
         previous_target = m.trigger.target_window
-        m.trigger.target_window = self.win_var.get()
-        if m.trigger.target_window and m.trigger.target_window != "Full Monitor":
+        # The dropdown shows display labels ("Monitor 2 (1920x1080)") but
+        # stable names are what get stored; window titles pass through.
+        m.trigger.target_window = monitor_stable_from_display(self.win_var.get())
+        if is_window_target(m.trigger.target_window):
             if previous_target != m.trigger.target_window or m.trigger.window_size is None:
                 geo = ScreenCapture.window_client_geometry(m.trigger.target_window)
                 if geo is not None:
                     m.trigger.window_size = (int(geo[2]), int(geo[3]))
         else:
+            # Full Monitor and monitor targets are fixed-size: no scaling.
             m.trigger.window_size = None
         m.trigger.input_method = input_method_key(self.input_method_var.get())
         m.trigger.scan_whole_screen = bool(self.whole_screen_var.get())
@@ -405,14 +420,21 @@ class MacroFormMixin:
         if res:
             rect, path = res
             self._push_undo()
-            target = self.win_var.get().strip()
-            if target and target != "Full Monitor":
+            target = monitor_stable_from_display(self.win_var.get().strip())
+            if is_window_target(target):
                 geo = ScreenCapture.window_client_geometry(target)
                 if geo is not None:
                     cx, cy, cw, ch = geo
                     rx, ry, rw, rh = rect
                     rect = (max(0, rx - cx), max(0, ry - cy), rw, rh)
                     self.current_macro.trigger.window_size = (int(cw), int(ch))
+            elif is_monitor_target(target) and target != FULL_MONITOR_TARGET:
+                # Region coordinates are stored relative to the monitor rect.
+                mrect = monitor_rect(target)
+                if mrect is not None:
+                    mx, my = mrect[0], mrect[1]
+                    rx, ry, rw, rh = rect
+                    rect = (max(0, rx - mx), max(0, ry - my), rw, rh)
             self.current_macro.trigger.region = rect
             self.current_macro.trigger.template_path = rel_path(path)
             self._load_macro_to_form(self.current_macro)
@@ -427,10 +449,20 @@ class MacroFormMixin:
             self.log(f"Target window set to '{dlg.result}'.")
 
     def _window_origin(self) -> Optional[Tuple[int, int]]:
-        target = self.win_var.get().strip()
-        if not target or target == "Full Monitor":
-            return None
-        geo = ScreenCapture.window_client_geometry(target)
-        if geo is None:
-            return None
-        return int(geo[0]), int(geo[1])
+        """Screen origin of the selected target's scan area, or None.
+
+        Window targets use their client-area origin; monitor targets use the
+        monitor rect's top-left; "Full Monitor" has no stored origin.
+        """
+        target = monitor_stable_from_display(self.win_var.get().strip())
+        if is_window_target(target):
+            geo = ScreenCapture.window_client_geometry(target)
+            if geo is None:
+                return None
+            return int(geo[0]), int(geo[1])
+        if is_monitor_target(target) and target != FULL_MONITOR_TARGET:
+            mrect = monitor_rect(target)
+            if mrect is None:
+                return None
+            return int(mrect[0]), int(mrect[1])
+        return None

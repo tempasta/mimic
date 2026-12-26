@@ -179,7 +179,12 @@ class MacroTrigger:
     template_path: str = ""
     template_paths: List[str] = field(default_factory=list)
     region: Optional[Tuple[int, int, int, int]] = None
+    # True = scan the entire target (whole target-window client area when a
+    # window is targeted; the whole monitor only for monitor targets).
+    # Legacy key name kept for schema compatibility with stored profiles.
     scan_whole_screen: bool = False
+    # Scan target: a window title, "proc:<process.exe>", "Full Monitor",
+    # "Default Monitor" or "Monitor N" (a fixed monitor pseudo-window).
     target_window: str = "Full Monitor"
     # Client-area size of the target window when the macro was authored.
     # Coordinates (region + action x/y) are stored relative to this size.

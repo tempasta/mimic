@@ -1,14 +1,17 @@
 """Screen capture and image matching helpers.
 
 Includes DPI awareness, a shared capture cache/thread (P2), grayscale plus
-coarse-to-fine template matching (P3) and an OpenCV thread cap (P9).
+coarse-to-fine template matching (P3), an OpenCV thread cap (P9), scan-target
+classification (window vs monitor targets), Mimic self-window exclusion and
+multi-monitor enumeration.
 """
 
 import ctypes
 import os
+import re
 import threading
 import time
-from typing import Dict, List, Optional, Tuple
+from typing import Callable, Dict, Iterable, List, Optional, Tuple
 
 import cv2
 import numpy as np
@@ -31,6 +34,183 @@ try:
     cv2.setNumThreads(2)
 except Exception:
     pass
+
+
+# ---------------------------------------------------------------------------
+# Scan-target classification and helpers
+# ---------------------------------------------------------------------------
+# trigger.target_window stores one of:
+#   "Full Monitor"     - the whole virtual screen (all monitors), legacy default
+#   "Default Monitor"  - the primary monitor
+#   "Monitor N"        - the Nth non-primary monitor (2, 3, ... in a stable order)
+#   anything else      - a window title, or "proc:<process.exe>" for a
+#                        process-based target
+FULL_MONITOR_TARGET = "Full Monitor"
+DEFAULT_MONITOR_TARGET = "Default Monitor"
+
+_MONITOR_RE = re.compile(r"^Monitor (\d+)$")
+
+# GetSystemMetrics indexes for the virtual screen bounding box.
+_SM_XVIRTUALSCREEN = 76
+_SM_YVIRTUALSCREEN = 77
+_SM_CXVIRTUALSCREEN = 78
+_SM_CYVIRTUALSCREEN = 79
+
+
+def is_monitor_target(target: str) -> bool:
+    """True when *target* names a monitor (Full Monitor / Default Monitor / Monitor N)."""
+    name = (target or "").strip()
+    return name in (FULL_MONITOR_TARGET, DEFAULT_MONITOR_TARGET) or bool(_MONITOR_RE.match(name))
+
+
+def is_window_target(target: str) -> bool:
+    """True when *target* names a real window (anything that is not a monitor)."""
+    name = (target or "").strip()
+    return bool(name) and not is_monitor_target(name)
+
+
+# ---------------------------------------------------------------------------
+# Self-window exclusion (Mimic must never scan or list its own windows)
+# ---------------------------------------------------------------------------
+def filter_own_windows(hwnds: Iterable[int], pid_of: Callable[[int], Optional[int]]) -> List[int]:
+    """Return *hwnds* excluding any window whose owning pid matches our own.
+
+    *pid_of* maps an hwnd to its owning process id (or None when unknown);
+    keeping it as a parameter makes the filter unit-testable with fake tables.
+    """
+    mine = os.getpid()
+    return [h for h in hwnds if (pid := pid_of(h)) is not None and pid != mine]
+
+
+def is_own_window(hwnd: int) -> bool:
+    """True when *hwnd* belongs to this Mimic process (main window, overlays, dialogs)."""
+    if not HAS_WIN32 or not hwnd:
+        return False
+    try:
+        _tid, pid = win32process.GetWindowThreadProcessId(hwnd)
+    except Exception:
+        return False
+    return filter_own_windows([hwnd], lambda _h: pid) == []
+
+
+# ---------------------------------------------------------------------------
+# Monitor enumeration (multi-monitor scan targets)
+# ---------------------------------------------------------------------------
+def _monitor_rects() -> List[Tuple[int, int, int, int, bool]]:
+    """Enumerate attached monitors as ``(left, top, width, height, is_primary)``.
+
+    Falls back to the primary monitor alone when enumeration fails.
+    """
+    rects: List[Tuple[int, int, int, int, bool]] = []
+    if HAS_WIN32:
+        try:
+            win32gui.EnumDisplayMonitors(None, None, _monitor_enum_cb, rects)
+        except Exception:
+            pass
+    if not rects and os.name == "nt":
+        try:
+            w = ctypes.windll.user32.GetSystemMetrics(0)
+            h = ctypes.windll.user32.GetSystemMetrics(1)
+        except Exception:
+            w = h = 0
+        if w > 0 and h > 0:
+            rects.append((0, 0, w, h, True))
+    return rects
+
+
+def _monitor_enum_cb(hmon, _hdc, rect, rects_out):
+    """EnumDisplayMonitors callback: collect (l, t, w, h, is_primary) tuples."""
+    try:
+        info = win32gui.GetMonitorInfo(hmon)
+        left, top, right, bot = info["Monitor"]
+        primary = bool(info.get("Flags", 0) & 1)
+    except Exception:
+        left, top, right, bot = rect
+        primary = False
+    rects_out.append((int(left), int(top), int(right - left), int(bot - top), primary))
+    return True
+
+
+def monitor_names_from_rects(rects: List[Tuple[int, int, int, int, bool]]) -> List[str]:
+    """Map monitor rects to stable scan-target names (pure; unit-testable).
+
+    The primary monitor becomes ``Default Monitor``; remaining monitors are
+    ordered by position and named ``Monitor 2``, ``Monitor 3``, ... so names
+    stay stable across restarts on the same setup.
+    """
+    if not rects:
+        return []
+    primary = [r for r in rects if r[4]]
+    others = sorted((r for r in rects if not r[4]), key=lambda r: (r[0], r[1]))
+    if not primary:
+        # Degenerate case (no MONITORINFOF_PRIMARY flag): first by position
+        # acts as the default monitor.
+        primary, others = [others[0]], others[1:]
+    return [DEFAULT_MONITOR_TARGET] + [f"Monitor {i + 2}" for i in range(len(others))]
+
+
+def monitor_stable_names() -> List[str]:
+    """Stable scan-target names for currently attached monitors."""
+    return monitor_names_from_rects(_monitor_rects())
+
+
+def monitor_rect(name: str) -> Optional[Tuple[int, int, int, int]]:
+    """Return ``(left, top, width, height)`` for a stable monitor target name.
+
+    ``Full Monitor`` is handled by the legacy whole-virtual-screen capture
+    path, not here.  Returns None for unknown names or missing monitors.
+    """
+    target = (name or "").strip()
+    if not target or target == FULL_MONITOR_TARGET:
+        return None
+    rects = _monitor_rects()
+    primary = [r for r in rects if r[4]]
+    others = sorted((r for r in rects if not r[4]), key=lambda r: (r[0], r[1]))
+    if not primary and others:
+        primary = [others[0]]
+        others = others[1:]
+
+    def _rect(r: Tuple[int, int, int, int, bool]) -> Tuple[int, int, int, int]:
+        return (r[0], r[1], r[2], r[3])
+
+    if target == DEFAULT_MONITOR_TARGET or target == "Monitor 1":
+        return _rect(primary[0]) if primary else None
+    match = _MONITOR_RE.match(target)
+    if match:
+        index = int(match.group(1)) - 2  # "Monitor 2" -> first non-primary
+        if 0 <= index < len(others):
+            return _rect(others[index])
+    return None
+
+
+def monitor_label_for_rect(stable: str, rect: Optional[Tuple[int, int, int, int]]) -> str:
+    """User-visible dropdown label for a monitor target: ``Monitor N (WxH)``."""
+    if rect and rect[2] > 0 and rect[3] > 0:
+        return f"{stable} ({rect[2]}x{rect[3]})"
+    return stable
+
+
+def monitor_display_label(stable: str) -> str:
+    """Display label for *stable* using the monitor's live size."""
+    return monitor_label_for_rect(stable, monitor_rect(stable))
+
+
+def monitor_stable_from_display(display: str) -> str:
+    """Parse a dropdown label back to its stable name (pure).
+
+    ``"Monitor 2 (1920x1080)"`` -> ``"Monitor 2"``; anything that is not a
+    monitor label (window titles, ``Full Monitor``) is returned unchanged.
+    """
+    text = (display or "").strip()
+    match = re.match(r"^((?:Default Monitor)|(?:Monitor \d+))\s*\(", text)
+    return match.group(1) if match else text
+
+
+def monitor_display_from_stable(stable: str) -> Optional[str]:
+    """Display label for a stored monitor target, or None for non-monitor names."""
+    if is_monitor_target(stable) and stable != FULL_MONITOR_TARGET:
+        return monitor_display_label(stable)
+    return None
 
 
 def set_dpi_awareness() -> None:
@@ -267,15 +447,36 @@ def match_template(
 class ScreenCapture:
     @staticmethod
     def list_windows() -> List[str]:
-        titles = []
-        try:
-            for t in gw.getAllTitles():
-                t = t.strip()
+        """Scan-target choices: monitor targets plus visible third-party windows.
+
+        Mimic's own windows are always excluded (never listed, never scannable).
+        """
+        titles: List[str] = []
+        if HAS_WIN32:
+
+            def _cb(hwnd, _extra):
+                if not win32gui.IsWindowVisible(hwnd) or is_own_window(hwnd):
+                    return True
+                t = win32gui.GetWindowText(hwnd).strip()
                 if t and t not in titles:
                     titles.append(t)
-        except Exception:
-            pass
-        return ["Full Monitor"] + titles
+                return True
+
+            try:
+                win32gui.EnumWindows(_cb, None)
+            except Exception:
+                titles = []
+        else:
+            try:
+                for t in gw.getAllTitles():
+                    t = t.strip()
+                    if t and t not in titles:
+                        titles.append(t)
+            except Exception:
+                pass
+        entries = [FULL_MONITOR_TARGET]
+        entries += [monitor_display_label(name) for name in monitor_stable_names()]
+        return entries + titles
 
     @staticmethod
     def window_process_name(hwnd: int) -> str:
@@ -299,7 +500,7 @@ class ScreenCapture:
             return out
 
         def _cb(hwnd, _extra):
-            if not win32gui.IsWindowVisible(hwnd):
+            if not win32gui.IsWindowVisible(hwnd) or is_own_window(hwnd):
                 return True
             title = win32gui.GetWindowText(hwnd).strip()
             if not title:
@@ -318,23 +519,31 @@ class ScreenCapture:
         if not HAS_WIN32:
             return None
         try:
-            return win32gui.WindowFromPoint((int(x), int(y)))
+            hwnd = win32gui.WindowFromPoint((int(x), int(y)))
         except Exception:
             return None
+        # Never let a picker resolve to one of Mimic's own windows.
+        if hwnd and is_own_window(hwnd):
+            return None
+        return hwnd
 
     @staticmethod
     def find_hwnd(title: str) -> Optional[int]:
-        if not HAS_WIN32 or not title or title == "Full Monitor":
+        if not HAS_WIN32 or not title or title == FULL_MONITOR_TARGET:
             return None
         if title.startswith("proc:"):
             return ScreenCapture._find_hwnd_by_process(title[5:].strip())
         hwnd = win32gui.FindWindow(None, title)
-        if hwnd:
+        if hwnd and not is_own_window(hwnd):
             return hwnd
         matched: List[int] = []
 
         def _enum_cb(h, _extra):
-            if win32gui.IsWindowVisible(h) and win32gui.GetWindowText(h).strip() == title:
+            if (
+                win32gui.IsWindowVisible(h)
+                and not is_own_window(h)
+                and win32gui.GetWindowText(h).strip() == title
+            ):
                 matched.append(h)
 
         win32gui.EnumWindows(_enum_cb, None)
@@ -348,7 +557,7 @@ class ScreenCapture:
         found: List[int] = []
 
         def _enum_cb(h, _extra):
-            if not win32gui.IsWindowVisible(h):
+            if not win32gui.IsWindowVisible(h) or is_own_window(h):
                 return True
             proc = ScreenCapture.window_process_name(h).lower()
             if proc == target:
@@ -464,12 +673,21 @@ class ScreenCapture:
                     pass
 
     @staticmethod
-    def capture_target(target_window: str) -> Tuple[np.ndarray, Tuple[int, int]]:
-        if target_window and target_window != "Full Monitor":
-            bg = ScreenCapture.capture_window_background(target_window)
+    def capture_target(target_window: str) -> Optional[Tuple[np.ndarray, Tuple[int, int]]]:
+        """Capture a scan target.
+
+        Returns ``(bgr_image, absolute_origin)`` where *origin* is the screen
+        position of the image's top-left pixel.  Returns ``None`` when a
+        window target cannot be resolved — a missing window must never fall
+        back to scanning the whole monitor.
+        """
+        target = (target_window or "").strip()
+
+        if is_window_target(target):
+            bg = ScreenCapture.capture_window_background(target)
             if bg is not None:
                 return bg
-            hwnd = ScreenCapture.find_hwnd(target_window)
+            hwnd = ScreenCapture.find_hwnd(target)
             if hwnd and HAS_WIN32:
                 geo = ScreenCapture.client_geometry(hwnd)
                 if geo is not None:
@@ -480,13 +698,33 @@ class ScreenCapture:
                         return bgr, (cx, cy)
                     except Exception:
                         pass
-            matches = [w for w in gw.getWindowsWithTitle(target_window) if w.title == target_window]
+            matches = [
+                w
+                for w in gw.getWindowsWithTitle(target)
+                if w.title == target and not is_own_window(getattr(w, "_hWnd", None))
+            ]
             if matches:
                 win = matches[0]
                 bbox = (win.left, win.top, win.left + win.width, win.top + win.height)
                 pil_img = ImageGrab.grab(bbox=bbox, all_screens=True)
                 bgr = cv2.cvtColor(np.array(pil_img), cv2.COLOR_RGB2BGR)
                 return bgr, (win.left, win.top)
+            # The target window is gone (or not open yet): no scan.
+            return None
+
+        if target != FULL_MONITOR_TARGET:
+            # Fixed monitor target: capture the monitor's rect like a
+            # pseudo-window; the origin is the monitor's top-left corner.
+            rect = monitor_rect(target)
+            if rect is not None:
+                mx, my, mw, mh = rect
+                try:
+                    pil_img = ImageGrab.grab(bbox=(mx, my, mx + mw, my + mh), all_screens=True)
+                    bgr = cv2.cvtColor(np.array(pil_img), cv2.COLOR_RGB2BGR)
+                    return bgr, (mx, my)
+                except Exception:
+                    pass
+            return None
 
         pil_img = ImageGrab.grab(all_screens=True)
         bgr = cv2.cvtColor(np.array(pil_img), cv2.COLOR_RGB2BGR)
@@ -503,20 +741,23 @@ class CaptureCache:
         self._threads: Dict[str, threading.Thread] = {}
         self._stops: Dict[str, threading.Event] = {}
 
-    def get(self, target_window: str) -> Tuple[np.ndarray, Tuple[int, int]]:
-        target = target_window or "Full Monitor"
+    def get(self, target_window: str) -> Optional[Tuple[np.ndarray, Tuple[int, int]]]:
+        target = target_window or FULL_MONITOR_TARGET
         self._ensure_thread(target)
         with self._lock:
             entry = self._frames.get(target)
-        if entry and time.time() - entry[2] <= max(self.interval * 3, 0.4):
+        if entry and entry[0] is not None and time.time() - entry[2] <= max(self.interval * 3, 0.4):
             return entry[0], entry[1]
         try:
-            img, origin = ScreenCapture.capture_target(target)
+            frame = ScreenCapture.capture_target(target)
         except Exception:
-            img, origin = np.zeros((1, 1, 3), dtype=np.uint8), (0, 0)
+            frame = None
+        # A None frame (e.g. the target window is gone) is stored too, so a
+        # stale good frame is never served after the target disappears.
+        img, origin = frame if frame is not None else (None, (0, 0))
         with self._lock:
             self._frames[target] = (img, origin, time.time())
-        return img, origin
+        return frame
 
     def _ensure_thread(self, target: str) -> None:
         with self._lock:
@@ -534,11 +775,12 @@ class CaptureCache:
     def _loop(self, target: str, stop: threading.Event) -> None:
         while not stop.is_set():
             try:
-                img, origin = ScreenCapture.capture_target(target)
-                with self._lock:
-                    self._frames[target] = (img, origin, time.time())
+                frame = ScreenCapture.capture_target(target)
+                img, origin = frame if frame is not None else (None, (0, 0))
             except Exception:
-                pass
+                img, origin = None, (0, 0)
+            with self._lock:
+                self._frames[target] = (img, origin, time.time())
             stop.wait(self.interval)
 
     def invalidate(self, target: Optional[str] = None) -> None:
@@ -573,7 +815,10 @@ def find_image_on_screen(
     if template is None:
         return None
 
-    screen_bgr, (ox, oy) = CAPTURE_CACHE.get(target_window)
+    frame = CAPTURE_CACHE.get(target_window)
+    if frame is None:
+        return None
+    screen_bgr, (ox, oy) = frame
     match = match_template(screen_bgr, template, confidence)
     if match is None:
         return None

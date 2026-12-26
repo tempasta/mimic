@@ -8,7 +8,7 @@ from typing import List, Optional, Tuple
 
 from PIL import ImageGrab
 
-from .capture import ScreenCapture, scale_factors
+from .capture import ScreenCapture, is_window_target, scale_factors
 from .models import Macro
 from .paths import ASSETS_DIR
 
@@ -354,7 +354,9 @@ class ScanVisualizerOverlay:
             detail = f"match {score:.2f}" if trig.mode == "image" else "text match"
             return (int(rect[0]), int(rect[1]), int(rect[2]), int(rect[3]), detail)
 
-        targeted = trig.target_window and trig.target_window != "Full Monitor"
+        # Monitor targets (Default Monitor / Monitor N) have no window handle;
+        # their name must never be resolved against real window titles.
+        targeted = is_window_target(trig.target_window)
         geo = ScreenCapture.window_client_geometry(trig.target_window) if targeted else None
 
         if trig.region:
