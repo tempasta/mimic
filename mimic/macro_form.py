@@ -30,6 +30,31 @@ from .models import (
 from .paths import abs_path, profile_asset_dir, rel_path
 from .theme import PALETTE, button_text, divider
 from .ui_common import ToolTip
+from .worker import check_target_ready
+
+#: Status-label text by kind, as decided by :func:`target_status_for`.
+TARGET_STATUS_TEXT = {"ok": "✓ target found", "err": "✗ target not found"}
+
+
+def target_status_for(trigger, check=None) -> Tuple[str, str]:
+    """Decide the scan-target status label without touching any Tk widget.
+
+    Returns ``(text, kind)`` where kind is ``"ok"`` (target ready), ``"err"``
+    (target not ready) or ``""`` (no macro selected / empty label).  Monitor
+    targets are always ready.  ``check`` overrides the readiness probe for
+    testing; it takes a trigger and returns ``None`` when ready, else a
+    problem string.  Lookup failures count as "not found", never raise.
+    """
+    if trigger is None:
+        return "", ""
+    probe = check if check is not None else check_target_ready
+    try:
+        reason = probe(trigger)
+    except Exception:
+        reason = "Could not check the scan target."
+    if reason is None:
+        return TARGET_STATUS_TEXT["ok"], "ok"
+    return TARGET_STATUS_TEXT["err"], "err"
 
 
 class MacroFormMixin:
@@ -78,6 +103,12 @@ class MacroFormMixin:
         pick_btn.pack(side=tk.LEFT, padx=4)
         ToolTip(refresh_btn, "Reload the list of open windows")
         ToolTip(pick_btn, "Click a window on screen to use it as the scan target")
+
+        self.target_status_lbl = tk.Label(
+            det_box, text="", fg=PALETTE["muted"], bg=PALETTE["bg"], anchor="w"
+        )
+        self.target_status_lbl.grid(row=0, column=4, sticky="w", padx=(8, 0), pady=(0, 4))
+        ToolTip(self.target_status_lbl, "Whether the selected scan target is currently available")
 
         ttk.Label(det_box, text="Input method").grid(row=1, column=0, sticky="w", pady=(0, 4))
         self.input_method_var = tk.StringVar(value=input_method_label("sendmessage_activate"))
@@ -192,6 +223,27 @@ class MacroFormMixin:
         ToolTip(adv_btn, "Multiple templates, regex, fire-once, hotkey, stop conditions")
 
         self._update_trigger_fields_visibility()
+        self.after(1000, self._tick_target_status)
+
+    def _refresh_target_status(self):
+        """Update the "target found" label for the currently selected macro."""
+        macro = self.current_macro
+        try:
+            text, kind = target_status_for(macro.trigger if macro else None)
+        except Exception:
+            text, kind = "", ""
+        colors = {"ok": PALETTE["success_fg"], "err": PALETTE["danger"], "": PALETTE["muted"]}
+        try:
+            self.target_status_lbl.config(text=text, fg=colors[kind])
+        except tk.TclError:
+            pass
+
+    def _tick_target_status(self):
+        try:
+            self._refresh_target_status()
+        except tk.TclError:
+            return
+        self.after(1000, self._tick_target_status)
 
     def _refresh_windows(self):
         self.win_cb["values"] = ScreenCapture.list_windows()
@@ -210,6 +262,9 @@ class MacroFormMixin:
             self.loop_delay_var,
         ):
             var.trace_add("write", lambda *_args: self._on_form_var_changed())
+        # Registered after the sync trace above so the status label reads the
+        # freshly synced trigger whenever the scan-target dropdown changes.
+        self.win_var.trace_add("write", lambda *_args: self._refresh_target_status())
 
     def _on_form_var_changed(self):
         if self._loading_form or not self.current_macro:
@@ -272,6 +327,7 @@ class MacroFormMixin:
             self._update_selected_indicator()
         finally:
             self._loading_form = False
+        self._refresh_target_status()
 
     def _refresh_preview(self, macro=None):
         """Render the macro's template image inside the detection section."""
@@ -331,6 +387,7 @@ class MacroFormMixin:
             self._update_selected_indicator()
         finally:
             self._loading_form = False
+        self._refresh_target_status()
 
     def _sync_form_to_macro(self, silent: bool = False) -> bool:
         if not self.current_macro:

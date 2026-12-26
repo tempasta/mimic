@@ -40,6 +40,7 @@ from .theme import (
     style_text,
     theme_names,
 )
+from .ui_common import ToolTip
 
 
 class ActionEditorDialog(tk.Toplevel):
@@ -1162,12 +1163,25 @@ class SettingsDialog(tk.Toplevel):
             variable=self.grayscale_var,
         ).grid(row=0, column=0, columnspan=2, sticky="w", pady=(0, 8))
 
+        self.multi_scale_var = tk.BooleanVar(value=bool(current.get("multi_scale_matching", True)))
+        multi_scale_cb = ttk.Checkbutton(
+            frame,
+            text="Multi-scale matching",
+            variable=self.multi_scale_var,
+        )
+        multi_scale_cb.grid(row=1, column=0, columnspan=2, sticky="w", pady=(0, 8))
+        ToolTip(
+            multi_scale_cb,
+            "If a template misses at its native size, retry at 90% and 110%. "
+            "Helps when the target window was resized. Slightly slower.",
+        )
+
         self.confirm_delete_var = tk.BooleanVar(value=bool(current.get("confirm_delete", True)))
         ttk.Checkbutton(
             frame,
             text="Confirm before deleting profiles/macros",
             variable=self.confirm_delete_var,
-        ).grid(row=1, column=0, columnspan=2, sticky="w", pady=(0, 8))
+        ).grid(row=2, column=0, columnspan=2, sticky="w", pady=(0, 8))
 
         self._entries: Dict[str, tk.Entry] = {}
 
@@ -1181,15 +1195,15 @@ class SettingsDialog(tk.Toplevel):
             ent.grid(row=row, column=1, sticky="w", padx=6, pady=3)
             self._entries[key] = ent
 
-        add_entry(2, "Capture interval (sec):", "capture_interval", 0.12)
-        add_entry(3, "Default confidence (%):", "default_confidence", 85.0)
-        add_entry(4, "Default cooldown (sec):", "default_cooldown", 2.0)
-        add_entry(5, "Default loop delay (sec):", "default_loop_delay", 0.5)
-        add_entry(6, "Pause hotkey:", "pause_hotkey", "f9")
-        add_entry(7, "Autosave interval (sec):", "autosave_seconds", 20)
-        add_entry(8, "Max log entries:", "max_log_entries", 3000)
+        add_entry(3, "Capture interval (sec):", "capture_interval", 0.12)
+        add_entry(4, "Default confidence (%):", "default_confidence", 85.0)
+        add_entry(5, "Default cooldown (sec):", "default_cooldown", 2.0)
+        add_entry(6, "Default loop delay (sec):", "default_loop_delay", 0.5)
+        add_entry(7, "Pause hotkey:", "pause_hotkey", "f9")
+        add_entry(8, "Autosave interval (sec):", "autosave_seconds", 20)
+        add_entry(9, "Max log entries:", "max_log_entries", 3000)
 
-        ttk.Label(frame, text="Default input method:").grid(row=9, column=0, sticky="w", pady=3)
+        ttk.Label(frame, text="Default input method:").grid(row=10, column=0, sticky="w", pady=3)
         self.method_var = tk.StringVar(
             value=input_method_label(current.get("default_input_method", "sendmessage_activate"))
         )
@@ -1199,9 +1213,9 @@ class SettingsDialog(tk.Toplevel):
             values=input_methods,
             state="readonly",
             width=26,
-        ).grid(row=9, column=1, sticky="w", padx=6, pady=3)
+        ).grid(row=10, column=1, sticky="w", padx=6, pady=3)
 
-        ttk.Label(frame, text="Theme:").grid(row=10, column=0, sticky="w", pady=3)
+        ttk.Label(frame, text="Theme:").grid(row=11, column=0, sticky="w", pady=3)
         self.theme_var = tk.StringVar(value=current.get("theme", DEFAULT_THEME))
         ttk.Combobox(
             frame,
@@ -1209,10 +1223,10 @@ class SettingsDialog(tk.Toplevel):
             values=theme_names(),
             state="readonly",
             width=26,
-        ).grid(row=10, column=1, sticky="w", padx=6, pady=3)
+        ).grid(row=11, column=1, sticky="w", padx=6, pady=3)
 
         btns = ttk.Frame(frame)
-        btns.grid(row=11, column=0, columnspan=2, pady=(14, 0))
+        btns.grid(row=12, column=0, columnspan=2, pady=(14, 0))
         ttk.Button(btns, text=button_text("✓", "Save"), command=self._save).pack(
             side=tk.LEFT, padx=6
         )
@@ -1226,6 +1240,7 @@ class SettingsDialog(tk.Toplevel):
     def _save(self):
         data: Dict[str, Any] = {
             "grayscale_matching": bool(self.grayscale_var.get()),
+            "multi_scale_matching": bool(self.multi_scale_var.get()),
             "confirm_delete": bool(self.confirm_delete_var.get()),
             "default_input_method": input_method_key(self.method_var.get()),
             "theme": self.theme_var.get(),

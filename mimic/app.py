@@ -18,6 +18,7 @@ from .capture import (
     CAPTURE_CACHE,
     ScreenCapture,
     aspect_ratio_matches,
+    is_window_target,
     set_match_options,
     set_multi_scale,
 )
@@ -50,7 +51,28 @@ from .theme import (
     divider,
 )
 from .version import __version__
-from .worker import MacroRunnerManager, test_macro_match
+from .worker import MacroRunnerManager, check_target_ready, test_macro_match
+
+
+def blocked_macros(macros, check=check_target_ready) -> List[Tuple[str, str]]:
+    """Pure start-blocking decision: which macros cannot run right now.
+
+    Takes an iterable of macros (objects with ``name`` and ``trigger``) and
+    returns ``(name, reason)`` pairs for every macro whose scan target is not
+    ready (see :func:`mimic.worker.check_target_ready`).  Monitor targets are
+    always ready.  ``check`` overrides the readiness probe for testing; a
+    probe that raises counts the macro as blocked instead of raising.
+    """
+    blocked: List[Tuple[str, str]] = []
+    for macro in macros:
+        trigger = getattr(macro, "trigger", None)
+        try:
+            reason = check(trigger)
+        except Exception:
+            reason = "Could not check the scan target."
+        if reason:
+            blocked.append((getattr(macro, "name", "?"), reason))
+    return blocked
 
 
 class MacroApp(
@@ -319,6 +341,16 @@ class MacroApp(
         if macro:
             self.current_macro = macro
             self._load_macro_to_form(macro)
+            # Hotkey path must never modal-dialog: log a skip instead and
+            # refresh the status indicator as the (brief, non-blocking)
+            # notice that the macro did not start.
+            if self.manager.get_state(macro.name) == "OFF":
+                blocked = blocked_macros([macro])
+                if blocked:
+                    _name, reason = blocked[0]
+                    self.log(f"Hotkey: not starting '{name}' - {reason}")
+                    self._update_selected_indicator()
+                    return
             self._toggle_selected()
 
     def _bind_shortcuts(self):
@@ -333,24 +365,63 @@ class MacroApp(
             return
         if not self._sync_form_to_macro():
             return
+        state = self.manager.get_state(self.current_macro.name)
+        if state == "OFF" and self._warn_blocked(self.current_macro):
+            return
         if not self.current_macro.enabled:
             self.current_macro.enabled = True
         self.manager.toggle(self.current_macro)
         self._refresh_macro_list()
+
+    def _warn_blocked(self, macro) -> bool:
+        """Show a warning and return True when the macro's target is not ready.
+
+        Used by the interactive start paths (start button, Run Once); the
+        macro is never started in that case.  Returns False when the macro
+        may run.
+        """
+        blocked = blocked_macros([macro])
+        if not blocked:
+            return False
+        name, reason = blocked[0]
+        messagebox.showwarning(
+            "Macro Not Started",
+            f"'{name}' will not run because its scan target is missing:\n\n{reason}",
+            parent=self,
+        )
+        self.log(f"Not started '{name}': {reason}")
+        return True
 
     def _run_once_selected(self):
         if not self.current_macro:
             return
         if not self._sync_form_to_macro():
             return
+        if self._warn_blocked(self.current_macro):
+            return
         self.manager.run_once(self.current_macro)
         self.log(f"Run-once started for '{self.current_macro.name}'.")
 
     def _start_all(self):
+        enabled = [m for m in self.macros if m.enabled]
+        blocked = blocked_macros(enabled)
+        if blocked:
+            listing = "\n".join(f"• {name}: {reason}" for name, reason in blocked)
+            messagebox.showwarning(
+                "Macros Not Started",
+                f"These macros will not run because their scan target is missing:\n\n{listing}",
+                parent=self,
+            )
+            for name, reason in blocked:
+                self.log(f"Not started '{name}': {reason}")
+        blocked_names = {name for name, _ in blocked}
+        runnable = [m for m in enabled if m.name not in blocked_names]
+        if not runnable:
+            self._refresh_macro_list()
+            return
         issues = []
-        for m in self.macros:
-            if m.enabled:
-                issues.extend(f"{m.name}: {i}" for i in self._health_issues(m))
+        for m in runnable:
+            issues.extend(f"{m.name}: {i}" for i in self._health_issues(m))
         if issues:
             dlg = HealthDialog(self, "Pre-Run Health Check", issues)
             self.wait_window(dlg)
@@ -358,9 +429,9 @@ class MacroApp(
                 "Proceed?", "Issues were found. Start all enabled macros anyway?", parent=self
             ):
                 return
-        self.manager.start_all(self.macros)
+        self.manager.start_all(runnable)
         self._refresh_macro_list()
-        self.log("Start all enabled macros.")
+        self.log(f"Started {len(runnable)} of {len(enabled)} enabled macro(s).")
 
     def _stop_all(self):
         self.manager.stop_all()
@@ -400,9 +471,13 @@ class MacroApp(
                     issues.append(f"Missing image: {p}")
         if trig.mode in ("text", "text_absent") and not trig.target_text.strip():
             issues.append("No target text configured.")
-        if trig.target_window and trig.target_window != "Full Monitor":
-            if not ScreenCapture.find_hwnd(trig.target_window):
-                issues.append(f"Window not found: {trig.target_window}")
+        if trig.target_window and is_window_target(trig.target_window):
+            try:
+                reason = check_target_ready(trig)
+            except Exception:
+                reason = f"Could not check target window '{trig.target_window}'."
+            if reason:
+                issues.append(reason)
             else:
                 geo = ScreenCapture.window_client_geometry(trig.target_window)
                 if geo is not None:

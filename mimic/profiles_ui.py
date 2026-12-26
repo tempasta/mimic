@@ -200,6 +200,15 @@ class ProfilesUIMixin:
                 "Invalid Import", f"Could not decode import string:\n{exc}", parent=self
             )
             return
+        if not messagebox.askyesno(
+            "Import Warning",
+            "Imported macros can perform clicks, key presses, run commands and send "
+            "network requests (webhooks) on your machine.\n\n"
+            "Only continue if you trust the source of this import.",
+            parent=self,
+        ):
+            self.log("Import cancelled.")
+            return
         self._push_undo()
         kind = payload.get("type")
         if kind == "profile":
