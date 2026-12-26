@@ -16,7 +16,7 @@ Mimic watches part of your screen for an image or some text. When that thing sho
 **[License](#license)**
 
 <p>
-  <img alt="Version" src="https://img.shields.io/badge/VERSION-v1.2.0-2f4f7f?style=for-the-badge&labelColor=1a2029">
+  <img alt="Version" src="https://img.shields.io/badge/VERSION-v1.3.0-2f4f7f?style=for-the-badge&labelColor=1a2029">
   <a href="https://github.com/tempasta/mimic/stargazers"><img alt="Stars" src="https://img.shields.io/github/stars/tempasta/mimic?style=for-the-badge&label=STARS&labelColor=1a2029&color=3a5f94"></a>
   <a href="https://github.com/tempasta/mimic/commits/main"><img alt="Last commit" src="https://img.shields.io/github/last-commit/tempasta/mimic?style=for-the-badge&label=LAST%20COMMIT&labelColor=1a2029&color=2f4f6e"></a>
   <a href="LICENSE"><img alt="License" src="https://img.shields.io/badge/LICENSE-MIT-2f4f7f?style=for-the-badge&labelColor=1a2029"></a>
