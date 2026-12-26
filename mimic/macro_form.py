@@ -165,21 +165,22 @@ class MacroFormMixin:
             text="Scan entire target",
             variable=self.whole_screen_var,
         )
-        self.region_row.grid(row=0, column=0, columnspan=2, sticky="w", pady=(0, 6))
-
-        # Label+entry pairs live in their own frames with a uniform label
-        # width so the entries align across rows.
-        self.conf_row = ttk.Frame(self.controls_col)
+        # Confidence lives on the same row as the region controls so image
+        # mode is a single compact line instead of a lonely second row.
         self.conf_lbl = ttk.Label(
-            self.conf_row, text="Confidence:", width=FORM_LABEL_WIDTH, anchor="e"
+            self.region_row, text="Confidence:", width=FORM_LABEL_WIDTH, anchor="e"
         )
         self.conf_var = tk.StringVar(value="85")
-        self.conf_entry = ttk.Entry(self.conf_row, textvariable=self.conf_var, width=8)
-        self.conf_pct = ttk.Label(self.conf_row, text="%")
-        self.conf_lbl.pack(side=tk.LEFT)
-        self.conf_entry.pack(side=tk.LEFT, padx=(8, 0))
-        self.conf_pct.pack(side=tk.LEFT, padx=(4, 0))
-        self.conf_row.grid(row=1, column=0, columnspan=2, sticky="w", pady=(0, 4))
+        self.conf_entry = ttk.Entry(self.region_row, textvariable=self.conf_var, width=8)
+        self.conf_pct = ttk.Label(self.region_row, text="%")
+        self.snip_btn.grid(row=0, column=0, sticky="w")
+        self.clear_region_btn.grid(row=0, column=1, sticky="w", padx=(6, 0))
+        self.whole_screen_cb.grid(row=0, column=2, sticky="w", padx=(14, 0))
+        self.conf_lbl.grid(row=0, column=3, sticky="e", padx=(18, 0))
+        self.conf_entry.grid(row=0, column=4, sticky="w", padx=(8, 0))
+        self.conf_pct.grid(row=0, column=5, sticky="w", padx=(4, 0))
+        self.region_row.columnconfigure(2, weight=1)
+        self.region_row.grid(row=0, column=0, columnspan=2, sticky="ew", pady=(0, 6))
 
         self.text_row = ttk.Frame(self.controls_col)
         self.text_lbl = ttk.Label(
@@ -189,7 +190,7 @@ class MacroFormMixin:
         self.text_entry = ttk.Entry(self.text_row, textvariable=self.text_var, width=26)
         self.text_lbl.pack(side=tk.LEFT)
         self.text_entry.pack(side=tk.LEFT, padx=(8, 0), fill=tk.X, expand=True)
-        self.text_row.grid(row=2, column=0, columnspan=2, sticky="ew", pady=(0, 4))
+        self.text_row.grid(row=1, column=0, columnspan=2, sticky="ew", pady=(0, 4))
 
         self.delay_row = ttk.Frame(self.controls_col)
         self.delay_lbl = ttk.Label(
@@ -201,7 +202,7 @@ class MacroFormMixin:
         self.delay_lbl.pack(side=tk.LEFT)
         self.delay_entry.pack(side=tk.LEFT, padx=(8, 0))
         self.delay_unit.pack(side=tk.LEFT, padx=(4, 0))
-        self.delay_row.grid(row=3, column=0, columnspan=2, sticky="w", pady=(0, 4))
+        self.delay_row.grid(row=2, column=0, columnspan=2, sticky="w", pady=(0, 4))
 
         self.preview_frame = ttk.LabelFrame(self.dynamic_trig_frame, text="Template", padding=8)
         self.preview_frame.grid(row=0, column=1, sticky="e", padx=(16, 0))
@@ -318,7 +319,11 @@ class MacroFormMixin:
         # rows never rebuilds or reflows the surrounding layout.
         self.snip_btn.config(text=button_text("⬚", "Save Region" if image_mode else "Scan Region"))
         (self.region_row.grid if image_mode or text_mode else self.region_row.grid_remove)()
-        (self.conf_row.grid if image_mode else self.conf_row.grid_remove)()
+        # Confidence shares the region row and only makes sense for image
+        # matching, so its three widgets hide in text mode.
+        conf_widgets = (self.conf_lbl, self.conf_entry, self.conf_pct)
+        for w in conf_widgets:
+            (w.grid if image_mode else w.grid_remove)()
         (self.text_row.grid if text_mode else self.text_row.grid_remove)()
         (self.delay_row.grid if delay_mode else self.delay_row.grid_remove)()
         (self.preview_frame.grid if image_mode else self.preview_frame.grid_remove)()
