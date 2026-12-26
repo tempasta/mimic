@@ -143,7 +143,7 @@ class MacroListMixin:
                     "✓" if m.enabled else "✗",
                     status_txt,
                     m.name,
-                    m.hotkey or "—",
+                    m.hotkey or "-",
                     self._fmt_last(last),
                     trigger_mode_label(m.trigger.mode),
                 )
@@ -157,11 +157,11 @@ class MacroListMixin:
     @staticmethod
     def _fmt_last(ts: float) -> str:
         if not ts:
-            return "—"
+            return "-"
         try:
             delta = max(0.0, time.time() - ts)
         except Exception:
-            return "—"
+            return "-"
         if delta < 60:
             return f"{int(delta)}s"
         if delta < 3600:
@@ -172,7 +172,7 @@ class MacroListMixin:
 
     def _status_for(self, m: Macro, state: str, cd: float) -> Tuple[str, str]:
         if not m.enabled:
-            return "— off", "disabled"
+            return "- off", "disabled"
         if state == "RUN":
             return "● RUN", "running"
         if state == "CD":
@@ -240,7 +240,7 @@ class MacroListMixin:
                     "✓" if m.enabled else "✗",
                     status_txt,
                     m.name,
-                    m.hotkey or "—",
+                    m.hotkey or "-",
                     self._fmt_last(last),
                     trigger_mode_label(m.trigger.mode),
                 ),

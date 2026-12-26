@@ -344,7 +344,7 @@ class MacroWorker:
         """Return the search image and its absolute top-left origin.
 
         Returns ``None`` when the target cannot be captured (e.g. a window
-        target that is not open) — callers must not scan in that case.
+        target that is not open); callers must not scan in that case.
         """
         frame = self._capture(trigger)
         if frame is None:
@@ -811,7 +811,7 @@ class MacroWorker:
 
             if act.type == "webhook":
                 # {var} substitution in the URL too (a token may live in a
-                # variable) — but the URL never appears in any log line.
+                # variable), but the URL never appears in any log line.
                 url = substitute_variables(str(p.get("url", "")), self._variables).strip()
                 if not url:
                     self.log(f"[{self.macro.name}]   Empty webhook URL, skipping.")

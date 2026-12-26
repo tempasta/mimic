@@ -960,7 +960,7 @@ class StatsDialog(tk.Toplevel):
     @staticmethod
     def _fmt_last(ts: float) -> str:
         if not ts:
-            return "—"
+            return "-"
         delta = max(0.0, time.time() - ts)
         if delta < 60:
             return f"{int(delta)}s"
@@ -979,7 +979,7 @@ class StatsDialog(tk.Toplevel):
             ok = int(entry.get("successes", 0) or 0)
             fail = int(entry.get("failures", 0) or 0)
             total = float(entry.get("total_seconds", 0.0) or 0.0)
-            avg = f"{total / runs:.2f}" if runs else "—"
+            avg = f"{total / runs:.2f}" if runs else "-"
             last = self._fmt_last(float(entry.get("last_run", 0.0) or 0.0))
             self.tree.insert("", tk.END, values=(macro.name, runs, ok, fail, avg, last))
 

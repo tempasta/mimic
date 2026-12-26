@@ -1,6 +1,6 @@
 """Tests for multi-scale template matching (P12) in mimic.capture.
 
-Scenes/templates are built synthetically with numpy + cv2 — no file
+Scenes/templates are built synthetically with numpy + cv2 (no file
 fixtures.  Every test restores the module-level multi-scale flag via
 try/finally so state never leaks between tests.
 """

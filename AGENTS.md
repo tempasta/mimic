@@ -47,6 +47,10 @@ python main.py
 - **Never push** — not `git push`, not force-push, no branch creation upstream — unless the user explicitly says to. Local commits only, by default.
 - Do not amend or rewrite commits the user made themselves.
 
+## Conventions
+
+- **Never use em dashes** in UI strings, docs, comments, or table placeholders. Use periods, commas, or a plain hyphen for empty-cell placeholders (" - "). Enforced by `test_no_em_dashes_anywhere_in_the_package`.
+
 ## Build / release
 
 - Releases are Nuitka onefile builds on `windows-latest`, triggered only by pushing a `v*` tag (`.github/workflows/build-windows.yml`). Local build command is in the README.

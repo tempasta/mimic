@@ -678,7 +678,7 @@ class ScreenCapture:
 
         Returns ``(bgr_image, absolute_origin)`` where *origin* is the screen
         position of the image's top-left pixel.  Returns ``None`` when a
-        window target cannot be resolved — a missing window must never fall
+        window target cannot be resolved; a missing window must never fall
         back to scanning the whole monitor.
         """
         target = (target_window or "").strip()

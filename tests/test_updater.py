@@ -1,4 +1,4 @@
-"""Tests for mimic.updater — pure logic only, no network calls."""
+"""Tests for mimic.updater (pure logic only, no network calls)."""
 
 import sys
 
@@ -110,3 +110,25 @@ def test_run_updater_skips_when_env_set(monkeypatch):
 
     monkeypatch.setattr(updater, "UpdateWindow", _Boom)
     assert updater.run_updater() is True
+
+
+def test_updater_window_follows_app_theme_and_icon():
+    import inspect
+
+    source = inspect.getsource(updater.UpdateWindow)
+    # The window must use the theme saved in App Settings, not a fixed one.
+    assert "apply_theme(self" in source
+    assert 'load_settings().get("theme"' in source
+    # It must carry the app icon.
+    assert "make_icon(self)" in source
+
+
+def test_no_em_dashes_anywhere_in_the_package():
+    import pathlib
+
+    package = pathlib.Path(__file__).resolve().parent.parent / "mimic"
+    assert package.is_dir()
+    offenders = [
+        py.name for py in sorted(package.glob("*.py")) if "\u2014" in py.read_text(encoding="utf-8")
+    ]
+    assert offenders == [], f"em dashes found in: {offenders}"

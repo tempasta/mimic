@@ -26,8 +26,16 @@ import urllib.request
 import zipfile
 from tkinter import ttk
 
+from mimic.icon import make_icon
 from mimic.paths import BASE_DIR
-from mimic.theme import FONT, apply_dark_theme, apply_dark_titlebar, center_on_parent
+from mimic.settings import load_settings
+from mimic.theme import (
+    DEFAULT_THEME,
+    FONT,
+    apply_dark_titlebar,
+    apply_theme,
+    center_on_parent,
+)
 from mimic.version import __version__
 
 REPO_API = "https://api.github.com/repos/tempasta/mimic"
@@ -265,7 +273,7 @@ def perform_exe_update(info: dict, status_cb, progress_cb) -> tuple:
             except OSError:
                 return False, "could not write the update file", True
             name = os.path.basename(exe_path)
-            return True, f"Saved as Mimic-New.exe — replace {name} with it and restart", False
+            return True, f"Saved as Mimic-New.exe. Replace {name} with it and restart.", False
         try:
             shutil.move(new_exe, exe_path)
         except OSError:
@@ -274,7 +282,7 @@ def perform_exe_update(info: dict, status_cb, progress_cb) -> tuple:
             except OSError:
                 pass
             return False, "could not install the update", True
-        return True, "Update downloaded — restart Mimic", False
+        return True, "Update downloaded. Restart Mimic.", False
     except Exception as exc:
         return False, str(exc) or "download failed", True
     finally:
@@ -294,14 +302,15 @@ class UpdateWindow(tk.Tk):
 
     def __init__(self) -> None:
         super().__init__()
-        self.title("Mimic — Update")
+        self.title("Mimic Update")
         self.resizable(False, False)
         self.should_launch = True
         self._closed = False
         self._pending = None
         self._queue: queue.Queue = queue.Queue()
 
-        palette = apply_dark_theme(self)
+        # Follow the theme the user picked in App Settings, same as the app.
+        palette = apply_theme(self, load_settings().get("theme", DEFAULT_THEME))
         apply_dark_titlebar(self)
         style = ttk.Style(self)
         style.configure(
@@ -329,6 +338,14 @@ class UpdateWindow(tk.Tk):
 
         outer = ttk.Frame(self, padding=16)
         outer.pack(fill="both", expand=True)
+
+        # App icon on the taskbar and window, matching the main window.
+        self._icon = make_icon(self)
+        if self._icon:
+            try:
+                self.iconphoto(True, self._icon)
+            except Exception:
+                pass
 
         self._status = tk.Label(
             outer,
@@ -439,16 +456,16 @@ class UpdateWindow(tk.Tk):
             else:
                 self._check_source()
         except Exception:
-            self._fail("Update check failed — starting Mimic.")
+            self._fail("Update check failed. Starting Mimic.")
 
     def _check_source(self) -> None:
         local_sha = _git_short_sha()
         if not local_sha:
-            self._fail("Git unavailable — skipping update check.")
+            self._fail("Git unavailable. Skipping update check.")
             return
         commit = fetch_latest_commit()
         if not commit:
-            self._fail("Couldn't check for updates — starting Mimic.")
+            self._fail("Couldn't check for updates. Starting Mimic.")
             return
         if not source_update_available(commit, local_sha):
             self._uptodate()
@@ -467,14 +484,14 @@ class UpdateWindow(tk.Tk):
     def _check_exe(self) -> None:
         release = fetch_latest_release()
         if not release:
-            self._fail("Couldn't check for updates — starting Mimic.")
+            self._fail("Couldn't check for updates. Starting Mimic.")
             return
         if not exe_update_available(release, __version__):
             self._uptodate()
             return
         info = parse_release_assets(release)
         if not info:
-            self._fail("No downloadable release found — starting Mimic.")
+            self._fail("No downloadable release found. Starting Mimic.")
             return
         self._push(("status", f"Update available: v{info['version']}"))
         self._push(
@@ -513,7 +530,7 @@ class UpdateWindow(tk.Tk):
             self._push(("version", f"Current version: {label}"))
             self._push(("close", 1200))
         else:
-            self._push(("status", f"Update failed: {message} — starting Mimic."))
+            self._push(("status", f"Update failed: {message}. Starting Mimic."))
             self._push(("close", 2000))
 
     def _update_exe(self, info: dict) -> None:
@@ -527,7 +544,7 @@ class UpdateWindow(tk.Tk):
 
         ok, message, start_app = perform_exe_update(info, status_cb, progress_cb)
         self._push(("should_launch", start_app))
-        self._push(("status", message if ok else f"Update failed: {message} — starting Mimic."))
+        self._push(("status", message if ok else f"Update failed: {message}. Starting Mimic."))
         self._push(("close", 3000 if ok else 2000))
 
 

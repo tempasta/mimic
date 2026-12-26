@@ -1,7 +1,7 @@
 """Tests for condition actions and run variables (proposal #13).
 
 The pure logic (branch selection, variable substitution, raw-dict
-conversion) is tested directly from ``mimic.actions_logic`` — no cv2 screen
+conversion) is tested directly from ``mimic.actions_logic`` (no cv2 screen
 mocking is needed.  Worker tests stub the injected ``_condition_finder``
 callable and the OCR helper instead of touching the screen.
 """
