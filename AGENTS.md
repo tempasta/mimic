@@ -33,6 +33,8 @@ python main.py
 - Runtime data lives in `data/` next to `main.py` (profiles, settings, recovery, stats, logs, captured images), resolved by `mimic/paths.py` via `BASE_DIR`. It's git-ignored user state — never commit it.
 - Profile/macro import-export is a `MIMIC1:` prefix + Base64(zlib(JSON)) string (`importexport.py`). Its payload keys are pinned by `test_export_schema_is_pinned` — bump `FORMAT_VERSION` and keep the old shape readable if you change it. `storage.py` still migrates the legacy `UMC1:`/`macros.json` formats — don't break that path.
 - New action types must be added in three places: `models.py` (`ACTION_INFO` + `summary()`), `worker.py` execution, and `dialogs.py` editor. Image paths inside action params (including nested condition branches) must be collected in `models.iter_image_paths` and remapped in `importexport.materialize_macros` or they silently drop out of exports.
+- Scan targets: "Full Monitor", "Default Monitor", "Monitor N" (monitors are stable stored names, display labels add resolution) or a window title. `capture.py` owns target semantics: `is_monitor_target`/`is_window_target`, self-window filtering (`filter_own_windows`/`is_own_window` — Mimic never scans or lists itself), and window-missing ⇒ no scan (no monitor fallback). `worker.check_target_ready(trigger)` returns None or a user-readable reason; app.py prompts before starting and hotkeys log non-blockingly.
+- `mimic/updater.py` runs before the app on every start (themed update window; source = `git pull --ff-only` with `v{version}-{sha}` labels, exe = release download/swap). It must never block or crash startup — failures degrade to skip. `MIMIC_SKIP_UPDATER=1` bypasses it.
 
 ## Git gotchas
 

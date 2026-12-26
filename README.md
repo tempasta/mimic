@@ -214,6 +214,16 @@ When a macro targets a window, its captured region and action coordinates are st
 
 </details>
 
+### Scan targets
+
+<details>
+<summary><b>Windows, monitors, and honest fallbacks</b></summary>
+<br>
+
+Target the whole monitor, one target window, a secondary monitor ("Default Monitor", "Monitor 2", ...), or just the region you captured. Mimic never scans or lists its own windows. "Scan entire target" widens the scan to the whole target window instead of only the captured region — and if a target window is closed, the macro will not run (you are told why) and a running macro stops itself rather than falling back to scanning the wrong area. The form shows a live ✓/✗ indicator of whether the target is currently found.
+
+</details>
+
 ### Sharing profiles and macros
 
 <details>
@@ -250,6 +260,7 @@ The string starts with `MIMIC1:` and is just zlib-compressed JSON in Base64. It 
 - **If Condition** runs one sub-list of steps when an image or text is found and an optional other list when it is not. Conditions can nest up to three levels deep.
 - **Capture Text** OCRs the screen and stores the text in a variable.
 - **Set Variable** stores a value (it can reference other variables).
+- **Discord Webhook** sends a message to a Discord channel: configurable URL, content, username and an embed (title, description, color). `{variable}` placeholders are substituted in the content, description and URL. Failures are logged without ever printing the webhook URL.
 - **Type Text** substitutes `{variable}` placeholders before typing; `{{` types a literal `{`.
 
 </details>
@@ -286,6 +297,7 @@ Matching is normally scale-sensitive: if the target window changes size, a captu
 - There is a global pause hotkey, plus hotkeys per macro.
 - **Autosave** keeps edits safe, and **crash recovery** restores them from `data/recovery.json`.
 - **Health Check** catches missing images, empty action lists and target windows that are not open.
+- Importing shows a warning first: macros can click, type, run commands and send network requests — only import from sources you trust.
 
 </details>
 
@@ -359,6 +371,16 @@ python -m nuitka --standalone --onefile --enable-plugin=tk-inter ^
 ```
 
 The workflow in `.github/workflows/build-windows.yml` does the same on `windows-latest`, uploads the exe as an artifact, and attaches it to a release when you push a `v*` tag.
+
+## Staying up to date
+
+<details>
+<summary><b>The bootstrapper checks for updates on launch</b></summary>
+<br>
+
+When Mimic starts, a small themed window checks for updates and shows what it is doing. If an update is available you choose **Update** or **Skip**. From source it fast-forwards your local copy with `git pull --ff-only` (local changes are never overwritten — a dirty tree just reports failure and starts anyway); from an exe it downloads the latest release, swaps the binary, and asks you to restart. Offline or on any error, Mimic simply starts. Set `MIMIC_SKIP_UPDATER=1` to bypass the check.
+
+</details>
 
 ## If something goes wrong
 
