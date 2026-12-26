@@ -40,9 +40,6 @@ TARGET_STATUS_TEXT = {"ok": "✓ target found", "err": "✗ target not found"}
 #: the form (the label is never allowed to size itself from the image).
 PREVIEW_W = 176
 PREVIEW_H = 88
-#: Fixed outer Template frame (photo + info text + paddings + margin).
-PREVIEW_FRAME_W = 352
-PREVIEW_FRAME_H = 112
 #: Uniform width (in characters) of the small form labels so the entries
 #: align vertically regardless of which trigger mode is shown.
 FORM_LABEL_WIDTH = 13
@@ -83,10 +80,11 @@ class MacroFormMixin:
 
         header = ttk.Frame(trig_box)
         header.pack(fill=tk.X)
+        header.columnconfigure(1, weight=1)
         ttk.Label(header, text="Macro Name:").grid(row=0, column=0, sticky="w")
         self.name_var = tk.StringVar()
         ttk.Entry(header, textvariable=self.name_var, width=26).grid(
-            row=0, column=1, sticky="w", padx=4
+            row=0, column=1, sticky="ew", padx=4
         )
 
         ttk.Label(header, text="Trigger Type:").grid(row=0, column=2, sticky="w", padx=(14, 0))
@@ -103,15 +101,16 @@ class MacroFormMixin:
 
         det_box = ttk.LabelFrame(trig_box, text="Detection", padding=8)
         det_box.pack(fill=tk.X, pady=(8, 0))
+        det_box.columnconfigure(1, weight=1)
 
         ttk.Label(det_box, text="Scan target:").grid(row=0, column=0, sticky="w", pady=(0, 4))
         self.win_var = tk.StringVar(value="Full Monitor")
         self.win_cb = ttk.Combobox(
             det_box, textvariable=self.win_var, values=ScreenCapture.list_windows(), width=26
         )
-        self.win_cb.grid(row=0, column=1, sticky="w", padx=(8, 4), pady=(0, 4))
+        self.win_cb.grid(row=0, column=1, sticky="ew", padx=(8, 12), pady=(0, 4))
         win_btns = ttk.Frame(det_box)
-        win_btns.grid(row=0, column=2, columnspan=2, sticky="w", pady=(0, 4))
+        win_btns.grid(row=0, column=2, sticky="w", pady=(0, 4))
         refresh_btn = ttk.Button(
             win_btns, text=button_text("↻", "Refresh"), width=10, command=self._refresh_windows
         )
@@ -124,9 +123,9 @@ class MacroFormMixin:
         ToolTip(pick_btn, "Click a window on screen to use it as the scan target")
 
         self.target_status_lbl = tk.Label(
-            det_box, text="", fg=PALETTE["muted"], bg=PALETTE["bg"], anchor="w"
+            det_box, text="", fg=PALETTE["muted"], bg=PALETTE["bg"], anchor="e"
         )
-        self.target_status_lbl.grid(row=0, column=4, sticky="w", padx=(8, 0), pady=(0, 4))
+        self.target_status_lbl.grid(row=0, column=3, sticky="e", padx=(8, 0), pady=(0, 4))
         ToolTip(self.target_status_lbl, "Whether the selected scan target is currently available")
 
         ttk.Label(det_box, text="Input method:").grid(row=1, column=0, sticky="w", pady=(0, 4))
@@ -138,7 +137,7 @@ class MacroFormMixin:
             state="readonly",
             width=26,
         )
-        input_cb.grid(row=1, column=1, sticky="w", padx=(8, 4), pady=(0, 4))
+        input_cb.grid(row=1, column=1, sticky="ew", padx=(8, 12), pady=(0, 4))
         ToolTip(input_cb, "How mouse/keyboard actions are sent to the target window")
         ToolTip(self.win_cb, "Window or monitor the macro scans for its trigger")
 
@@ -146,11 +145,12 @@ class MacroFormMixin:
 
         self.dynamic_trig_frame = ttk.Frame(det_box)
         self.dynamic_trig_frame.grid(row=3, column=0, columnspan=4, sticky="ew")
+        self.dynamic_trig_frame.columnconfigure(0, weight=1)
 
-        # Left column holds the controls; the preview sits to their right so
-        # the section stays short instead of stacking everything vertically.
+        # Left column holds the controls; the fixed-size preview hugs the
+        # right edge so wide windows do not leave it floating mid-panel.
         self.controls_col = ttk.Frame(self.dynamic_trig_frame)
-        self.controls_col.grid(row=0, column=0, sticky="nw")
+        self.controls_col.grid(row=0, column=0, sticky="ew")
 
         self.region_row = ttk.Frame(self.controls_col)
         self.snip_btn = ttk.Button(
@@ -188,8 +188,8 @@ class MacroFormMixin:
         self.text_var = tk.StringVar()
         self.text_entry = ttk.Entry(self.text_row, textvariable=self.text_var, width=26)
         self.text_lbl.pack(side=tk.LEFT)
-        self.text_entry.pack(side=tk.LEFT, padx=(8, 0))
-        self.text_row.grid(row=2, column=0, columnspan=2, sticky="w", pady=(0, 4))
+        self.text_entry.pack(side=tk.LEFT, padx=(8, 0), fill=tk.X, expand=True)
+        self.text_row.grid(row=2, column=0, columnspan=2, sticky="ew", pady=(0, 4))
 
         self.delay_row = ttk.Frame(self.controls_col)
         self.delay_lbl = ttk.Label(
@@ -204,11 +204,10 @@ class MacroFormMixin:
         self.delay_row.grid(row=3, column=0, columnspan=2, sticky="w", pady=(0, 4))
 
         self.preview_frame = ttk.LabelFrame(self.dynamic_trig_frame, text="Template", padding=8)
-        self.preview_frame.grid(row=0, column=1, sticky="ne", padx=(16, 0))
-        # Fixed geometry: the frame keeps its size no matter what the image
-        # or caption contain, so the form never resizes between macros.
-        self.preview_frame.grid_propagate(False)
-        self.preview_frame.configure(width=PREVIEW_FRAME_W, height=PREVIEW_FRAME_H)
+        self.preview_frame.grid(row=0, column=1, sticky="e", padx=(16, 0))
+        # The frame's children are all fixed-size (constant photo canvas and
+        # a fixed-width caption), so the frame itself never changes size and
+        # the form keeps its geometry when switching macros.
         self.preview_lbl = tk.Label(self.preview_frame, bg=PALETTE["input_bg"], fg=PALETTE["muted"])
         self.preview_lbl.pack(side=tk.LEFT)
         self.preview_info = ttk.Label(
@@ -227,23 +226,25 @@ class MacroFormMixin:
         timing_box = ttk.LabelFrame(trig_box, text="Timing", padding=10)
         timing_box.pack(fill=tk.X, pady=(8, 0))
 
-        ttk.Label(timing_box, text="Cooldown (s):").grid(row=0, column=0, sticky="w", pady=(0, 8))
+        # One full-width row: cooldown and loop delay on the left, the loop
+        # toggle pushed to the right edge so the panel uses its whole width.
+        timing_row = ttk.Frame(timing_box)
+        timing_row.pack(fill=tk.X)
+        ttk.Label(timing_row, text="Cooldown (s):").pack(side=tk.LEFT)
         self.cooldown_var = tk.StringVar(value="2.0")
-        cooldown_entry = ttk.Entry(timing_box, textvariable=self.cooldown_var, width=10)
-        cooldown_entry.grid(row=0, column=1, sticky="w", padx=(8, 0), pady=(0, 8))
+        cooldown_entry = ttk.Entry(timing_row, textvariable=self.cooldown_var, width=10)
+        cooldown_entry.pack(side=tk.LEFT, padx=(8, 0))
         ToolTip(cooldown_entry, "Minimum time between two successful runs")
 
-        ttk.Label(timing_box, text="Loop delay (s):").grid(
-            row=0, column=2, sticky="w", padx=(24, 0), pady=(0, 8)
-        )
+        ttk.Label(timing_row, text="Loop delay (s):").pack(side=tk.LEFT, padx=(28, 0))
         self.loop_delay_var = tk.StringVar(value="0.5")
-        loop_delay_entry = ttk.Entry(timing_box, textvariable=self.loop_delay_var, width=10)
-        loop_delay_entry.grid(row=0, column=3, sticky="w", padx=(8, 0), pady=(0, 8))
+        loop_delay_entry = ttk.Entry(timing_row, textvariable=self.loop_delay_var, width=10)
+        loop_delay_entry.pack(side=tk.LEFT, padx=(8, 0))
         ToolTip(loop_delay_entry, "Pause between scan loops of the macro")
 
         self.loop_var = tk.BooleanVar(value=True)
-        loop_cb = ttk.Checkbutton(timing_box, text="Loop continuously", variable=self.loop_var)
-        loop_cb.grid(row=1, column=0, columnspan=4, sticky="w")
+        loop_cb = ttk.Checkbutton(timing_row, text="Loop continuously", variable=self.loop_var)
+        loop_cb.pack(side=tk.RIGHT)
         ToolTip(loop_cb, "Keep re-checking the trigger instead of firing once")
 
         adv_row = ttk.Frame(trig_box)
