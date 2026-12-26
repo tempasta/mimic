@@ -14,7 +14,7 @@ import cv2
 
 from .capture import ScreenCapture
 from . import stats
-from .actions_logic import MAX_CONDITION_DEPTH, actions_from_raw
+from .actions_logic import MAX_CONDITION_DEPTH, actions_from_raw, webhook_color_int
 from .models import (
     ACTION_TYPES,
     Action,
@@ -113,6 +113,7 @@ class ActionEditorDialog(tk.Toplevel):
         self.entries: Dict[str, tk.Entry] = {}
         self.combos: Dict[str, ttk.Combobox] = {}
         self.checks: Dict[str, tk.BooleanVar] = {}
+        self.texts: Dict[str, tk.Text] = {}
         self._defaults = {"x": str(dx), "y": str(dy)}
         self._use_macro_image_var = tk.BooleanVar(
             value=bool(existing_params.get("use_macro_image") or existing_params.get("scan_image"))
@@ -146,6 +147,7 @@ class ActionEditorDialog(tk.Toplevel):
         self.entries.clear()
         self.combos.clear()
         self.checks.clear()
+        self.texts.clear()
         self._random_var = None
 
     def _add_entry(self, row: int, label: str, key: str, default: str, width: int = 22):
@@ -170,6 +172,16 @@ class ActionEditorDialog(tk.Toplevel):
         cb.grid(row=row, column=0, columnspan=2, sticky="w", pady=3)
         self.checks[key] = var
         return cb
+
+    def _add_text(self, row: int, label: str, key: str, default: str, height: int = 4):
+        ttk.Label(self.fields_frame, text=label).grid(row=row, column=0, sticky="nw", pady=3)
+        txt = tk.Text(self.fields_frame, height=height, width=34, wrap="word")
+        style_text(txt)
+        if default:
+            txt.insert("1.0", default)
+        txt.grid(row=row, column=1, padx=6, pady=3, sticky="w")
+        self.texts[key] = txt
+        return txt
 
     def _pick_screen_pos(self):
         picker = PointPicker(self)
@@ -409,6 +421,54 @@ class ActionEditorDialog(tk.Toplevel):
         elif t == "capture_text":
             self._add_entry(0, "Variable name:", "var", str(p.get("var", "")))
             self._add_entry(1, "OCR confidence (%):", "confidence", self._confidence_text(p))
+        elif t == "webhook":
+            url_ent = self._add_entry(
+                0, "Webhook URL ({var} supported):", "url", str(p.get("url", "")), width=34
+            )
+            ToolTip(
+                url_ent,
+                "Sends a message to a Discord channel via webhook. "
+                "{variable} placeholders are substituted.",
+            )
+            self._add_text(
+                1, "Message content ({var} supported):", "content", str(p.get("content", ""))
+            )
+            self._add_entry(
+                2,
+                "Override username (blank = default):",
+                "username",
+                str(p.get("username", "")),
+                width=28,
+            )
+            self._add_entry(
+                3, "Embed title:", "embed_title", str(p.get("embed_title", "")), width=28
+            )
+            self._add_text(
+                4,
+                "Embed description ({var} supported):",
+                "embed_description",
+                str(p.get("embed_description", "")),
+                height=3,
+            )
+            color_ent = self._add_entry(
+                5,
+                "Embed color (hex, blank = default):",
+                "embed_color",
+                str(p.get("embed_color", "")),
+                width=12,
+            )
+            swatch = tk.Label(self.fields_frame, width=4, bg=PALETTE["input_bg"], relief="solid")
+            swatch.grid(row=5, column=2, padx=(0, 8), sticky="w")
+
+            def _update_swatch(*_args):
+                value = webhook_color_int(color_ent.get())
+                swatch.config(bg=f"#{value:06x}" if value is not None else PALETTE["input_bg"])
+
+            color_ent.bind("<KeyRelease>", _update_swatch)
+            _update_swatch()
+            self._add_entry(
+                6, "Wait after action (sec):", "wait_after", str(p.get("wait_after", 0))
+            )
 
         if getattr(self, "_ui_ready", False):
             self._resize_to_content()
@@ -507,6 +567,8 @@ class ActionEditorDialog(tk.Toplevel):
                     params[k] = float(val) if val != "" else 0.0
                 else:
                     params[k] = ent.get()
+            for k, txt in self.texts.items():
+                params[k] = txt.get("1.0", "end").rstrip("\n")
             for k, cb in self.combos.items():
                 params[k] = cb.get()
             for k, var in self.checks.items():

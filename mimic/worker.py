@@ -6,6 +6,7 @@ action delays and single focus per cycle (P8), plus retry/wait action upgrades
 (U4), stop conditions (U14) and run-once / test-match helpers (U1).
 """
 
+import json
 import logging
 import os
 import random
@@ -13,6 +14,8 @@ import re
 import subprocess
 import threading
 import time
+import urllib.error
+import urllib.request
 import webbrowser
 from typing import Any, Dict, List, Optional, Tuple
 
@@ -33,6 +36,7 @@ from .actions_logic import (
     MAX_CONDITION_DEPTH,
     actions_from_raw,
     branch_key,
+    build_webhook_payload,
     evaluate_condition,
     substitute_variables,
 )
@@ -64,6 +68,7 @@ SYSTEM_ACTIONS = {
     "run_command",
     "open_url",
     "scroll",
+    "webhook",
 }
 
 # Match rectangles are shown on the scan visualizer for a short time only.
@@ -71,6 +76,38 @@ MATCH_TTL = 2.5
 
 # Minimum seconds between two "target window is not open" log lines.
 MISSING_TARGET_LOG_INTERVAL = 3.0
+
+#: Network timeout (seconds) for webhook sends.
+WEBHOOK_TIMEOUT = 5.0
+
+
+def send_webhook_payload(url: str, payload: Dict[str, Any], timeout: float = WEBHOOK_TIMEOUT):
+    """POST *payload* as JSON to a Discord webhook *url*.
+
+    Module-level so tests can stub it; raises on any network/HTTP failure.
+    The response is drained and closed via a context manager.
+    """
+    data = json.dumps(payload).encode("utf-8")
+    req = urllib.request.Request(
+        url,
+        data=data,
+        headers={"Content-Type": "application/json"},
+        method="POST",
+    )
+    with urllib.request.urlopen(req, timeout=timeout) as resp:
+        resp.read()
+
+
+def webhook_error_reason(exc: Exception) -> str:
+    """Short, human-readable reason for a failed webhook send.
+
+    Deliberately excludes the URL (which may embed the webhook token) and
+    the request payload.
+    """
+    if isinstance(exc, urllib.error.HTTPError):
+        return f"HTTP {exc.code}: {exc.reason}"
+    reason = getattr(exc, "reason", None)
+    return str(reason) if reason is not None else str(exc)
 
 
 def check_target_ready(trigger: MacroTrigger) -> Optional[str]:
@@ -770,6 +807,27 @@ class MacroWorker:
                 if "://" not in url:
                     url = "https://" + url
                 webbrowser.open(url)
+                return True
+
+            if act.type == "webhook":
+                # {var} substitution in the URL too (a token may live in a
+                # variable) — but the URL never appears in any log line.
+                url = substitute_variables(str(p.get("url", "")), self._variables).strip()
+                if not url:
+                    self.log(f"[{self.macro.name}]   Empty webhook URL, skipping.")
+                    return False
+                payload = build_webhook_payload(p, self._variables)
+                if not payload:
+                    self.log(f"[{self.macro.name}]   Webhook has no content or embed; skipping.")
+                    return False
+                try:
+                    send_webhook_payload(url, payload, timeout=WEBHOOK_TIMEOUT)
+                except Exception as exc:
+                    reason = webhook_error_reason(exc)
+                    self.log(f"[{self.macro.name}]   Webhook send failed: {reason}")
+                    logger.warning("[%s] webhook send failed: %s", self.macro.name, reason)
+                    return False
+                self.log(f"[{self.macro.name}]   Discord webhook sent.")
                 return True
         except Exception as exc:
             self.log(f"[{self.macro.name}]   System action failed: {exc}")

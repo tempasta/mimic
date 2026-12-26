@@ -7,7 +7,7 @@ variables dict for placeholder substitution.  No cv2 / Tk imports on purpose.
 
 import logging
 import re
-from typing import Any, Callable, Dict, List
+from typing import Any, Callable, Dict, List, Optional
 
 from .models import Action
 
@@ -87,6 +87,63 @@ def evaluate_condition(
 def branch_key(found: bool) -> str:
     """Return the params key of the sub-action list for the taken branch."""
     return "then" if found else "else"
+
+
+def webhook_color_int(hex_color: Any) -> Optional[int]:
+    """Parse an embed color like ``"#5865F2"`` into the int Discord expects.
+
+    Accepts an optional leading ``#`` and returns ``None`` for blank or
+    malformed input (the field is then omitted, so Discord uses its default).
+    """
+    text = str(hex_color or "").strip().lstrip("#")
+    if not text:
+        return None
+    try:
+        value = int(text, 16)
+    except ValueError:
+        return None
+    if not 0 <= value <= 0xFFFFFF:
+        return None
+    return value
+
+
+def build_webhook_payload(
+    params: Dict[str, Any], variables: Optional[Dict[str, str]] = None
+) -> Dict[str, Any]:
+    """Build the JSON body for a ``webhook`` action from its raw params.
+
+    Blank fields are omitted entirely (Discord rejects empty strings for
+    e.g. ``username``), ``{var}`` placeholders are substituted from
+    *variables*, and the embed is only included when it has a title or a
+    description.  Returns an empty dict when there is nothing to send.
+    """
+    params = params or {}
+    variables = variables or {}
+
+    def sub(key: str) -> str:
+        return substitute_variables(str(params.get(key, "") or ""), variables).strip()
+
+    payload: Dict[str, Any] = {}
+    content = sub("content")
+    if content:
+        payload["content"] = content
+    username = sub("username")
+    if username:
+        payload["username"] = username
+
+    title = sub("embed_title")
+    description = sub("embed_description")
+    if title or description:
+        embed: Dict[str, Any] = {}
+        if title:
+            embed["title"] = title
+        if description:
+            embed["description"] = description
+        color = webhook_color_int(params.get("embed_color"))
+        if color is not None:
+            embed["color"] = color
+        payload["embeds"] = [embed]
+    return payload
 
 
 def actions_from_raw(raw_actions: Any) -> List[Action]:

@@ -22,6 +22,7 @@ ACTION_INFO: Dict[str, Tuple[str, str, str]] = {
     "condition": ("If Condition", "⎇", "action_system"),
     "set_variable": ("Set Variable", "{}", "action_system"),
     "capture_text": ("Capture Text", "🔍", "action_system"),
+    "webhook": ("Discord Webhook", "💬", "action_system"),
 }
 
 ACTION_TYPES: List[str] = list(ACTION_INFO.keys())
@@ -159,6 +160,14 @@ class Action:
             base = f"Set '{p.get('var', '')}' = {p.get('value', '')}"
         elif self.type == "capture_text":
             base = f"Capture text into '{p.get('var', '')}'"
+        elif self.type == "webhook":
+            base = "Send Discord webhook"
+            content = str(p.get("content", ""))
+            if content:
+                base += f' "{content[:25]}{"..." if len(content) > 25 else ""}"'
+            username = str(p.get("username", "")).strip()
+            if username:
+                base += f" as {username}"
         else:
             base = f"{self.type}: {p}"
         if p.get("use_macro_image") and self.type in (
