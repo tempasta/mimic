@@ -35,6 +35,25 @@ from .worker import check_target_ready
 #: Status-label text by kind, as decided by :func:`target_status_for`.
 TARGET_STATUS_TEXT = {"ok": "✓ target found", "err": "✗ target not found"}
 
+#: Fixed template preview size in pixels. The preview is always composed
+#: onto a canvas of exactly this size so switching macros never resizes
+#: the form (the label is never allowed to size itself from the image).
+PREVIEW_W = 176
+PREVIEW_H = 88
+#: Fixed outer Template frame (photo + info text + paddings + margin).
+PREVIEW_FRAME_W = 352
+PREVIEW_FRAME_H = 112
+#: Uniform width (in characters) of the small form labels so the entries
+#: align vertically regardless of which trigger mode is shown.
+FORM_LABEL_WIDTH = 13
+
+
+def preview_info_text(name: str, width: int, height: int) -> str:
+    """Compose the two-line preview caption, truncating long file names."""
+    if len(name) > 18:
+        name = name[:17] + "…"
+    return f"{name}\n{width}x{height}px"
+
 
 def target_status_for(trigger, check=None) -> Tuple[str, str]:
     """Decide the scan-target status label without touching any Tk widget.
@@ -66,7 +85,7 @@ class MacroFormMixin:
         header.pack(fill=tk.X)
         ttk.Label(header, text="Macro Name:").grid(row=0, column=0, sticky="w")
         self.name_var = tk.StringVar()
-        ttk.Entry(header, textvariable=self.name_var, width=28).grid(
+        ttk.Entry(header, textvariable=self.name_var, width=26).grid(
             row=0, column=1, sticky="w", padx=4
         )
 
@@ -85,7 +104,7 @@ class MacroFormMixin:
         det_box = ttk.LabelFrame(trig_box, text="Detection", padding=8)
         det_box.pack(fill=tk.X, pady=(8, 0))
 
-        ttk.Label(det_box, text="Scan target").grid(row=0, column=0, sticky="w", pady=(0, 4))
+        ttk.Label(det_box, text="Scan target:").grid(row=0, column=0, sticky="w", pady=(0, 4))
         self.win_var = tk.StringVar(value="Full Monitor")
         self.win_cb = ttk.Combobox(
             det_box, textvariable=self.win_var, values=ScreenCapture.list_windows(), width=26
@@ -110,7 +129,7 @@ class MacroFormMixin:
         self.target_status_lbl.grid(row=0, column=4, sticky="w", padx=(8, 0), pady=(0, 4))
         ToolTip(self.target_status_lbl, "Whether the selected scan target is currently available")
 
-        ttk.Label(det_box, text="Input method").grid(row=1, column=0, sticky="w", pady=(0, 4))
+        ttk.Label(det_box, text="Input method:").grid(row=1, column=0, sticky="w", pady=(0, 4))
         self.input_method_var = tk.StringVar(value=input_method_label("sendmessage_activate"))
         input_cb = ttk.Combobox(
             det_box,
@@ -146,43 +165,56 @@ class MacroFormMixin:
             text="Scan entire target",
             variable=self.whole_screen_var,
         )
+        self.region_row.grid(row=0, column=0, columnspan=2, sticky="w", pady=(0, 6))
 
-        # Label+entry pairs live in their own frames so they stay adjacent.
+        # Label+entry pairs live in their own frames with a uniform label
+        # width so the entries align across rows.
         self.conf_row = ttk.Frame(self.controls_col)
-        self.conf_lbl = ttk.Label(self.conf_row, text="Confidence")
+        self.conf_lbl = ttk.Label(
+            self.conf_row, text="Confidence:", width=FORM_LABEL_WIDTH, anchor="e"
+        )
         self.conf_var = tk.StringVar(value="85")
         self.conf_entry = ttk.Entry(self.conf_row, textvariable=self.conf_var, width=8)
         self.conf_pct = ttk.Label(self.conf_row, text="%")
+        self.conf_lbl.pack(side=tk.LEFT)
+        self.conf_entry.pack(side=tk.LEFT, padx=(8, 0))
+        self.conf_pct.pack(side=tk.LEFT, padx=(4, 0))
+        self.conf_row.grid(row=1, column=0, columnspan=2, sticky="w", pady=(0, 4))
 
         self.text_row = ttk.Frame(self.controls_col)
-        self.text_lbl = ttk.Label(self.text_row, text="Text to find")
+        self.text_lbl = ttk.Label(
+            self.text_row, text="Text to find:", width=FORM_LABEL_WIDTH, anchor="e"
+        )
         self.text_var = tk.StringVar()
         self.text_entry = ttk.Entry(self.text_row, textvariable=self.text_var, width=26)
+        self.text_lbl.pack(side=tk.LEFT)
+        self.text_entry.pack(side=tk.LEFT, padx=(8, 0))
+        self.text_row.grid(row=2, column=0, columnspan=2, sticky="w", pady=(0, 4))
 
         self.delay_row = ttk.Frame(self.controls_col)
-        self.delay_lbl = ttk.Label(self.delay_row, text="Preset delay")
+        self.delay_lbl = ttk.Label(
+            self.delay_row, text="Preset delay:", width=FORM_LABEL_WIDTH, anchor="e"
+        )
         self.delay_var = tk.StringVar(value="1.0")
         self.delay_entry = ttk.Entry(self.delay_row, textvariable=self.delay_var, width=8)
         self.delay_unit = ttk.Label(self.delay_row, text="s")
+        self.delay_lbl.pack(side=tk.LEFT)
+        self.delay_entry.pack(side=tk.LEFT, padx=(8, 0))
+        self.delay_unit.pack(side=tk.LEFT, padx=(4, 0))
+        self.delay_row.grid(row=3, column=0, columnspan=2, sticky="w", pady=(0, 4))
 
-        for row, label, entry, suffix in (
-            (self.conf_row, self.conf_lbl, self.conf_entry, self.conf_pct),
-            (self.text_row, self.text_lbl, self.text_entry, None),
-            (self.delay_row, self.delay_lbl, self.delay_entry, self.delay_unit),
-        ):
-            label.pack(side=tk.LEFT)
-            entry.pack(side=tk.LEFT, padx=(8, 0))
-            if suffix is not None:
-                suffix.pack(side=tk.LEFT, padx=(4, 0))
-
-        self.preview_frame = ttk.LabelFrame(self.dynamic_trig_frame, text="Template", padding=4)
+        self.preview_frame = ttk.LabelFrame(self.dynamic_trig_frame, text="Template", padding=8)
         self.preview_frame.grid(row=0, column=1, sticky="ne", padx=(16, 0))
-        self.preview_lbl = tk.Label(
-            self.preview_frame, bg=PALETTE["input_bg"], fg=PALETTE["muted"], width=24, height=3
-        )
+        # Fixed geometry: the frame keeps its size no matter what the image
+        # or caption contain, so the form never resizes between macros.
+        self.preview_frame.grid_propagate(False)
+        self.preview_frame.configure(width=PREVIEW_FRAME_W, height=PREVIEW_FRAME_H)
+        self.preview_lbl = tk.Label(self.preview_frame, bg=PALETTE["input_bg"], fg=PALETTE["muted"])
         self.preview_lbl.pack(side=tk.LEFT)
-        self.preview_info = ttk.Label(self.preview_frame, text="No image saved", justify="left")
-        self.preview_info.pack(side=tk.LEFT, padx=(8, 2), anchor="n")
+        self.preview_info = ttk.Label(
+            self.preview_frame, text="", width=20, anchor="nw", justify="left"
+        )
+        self.preview_info.pack(side=tk.LEFT, padx=(8, 2), fill="y")
         self._preview_photo = None
 
         ToolTip(self.snip_btn, "Drag to capture a region; the crop becomes the template image")
@@ -195,13 +227,13 @@ class MacroFormMixin:
         timing_box = ttk.LabelFrame(trig_box, text="Timing", padding=10)
         timing_box.pack(fill=tk.X, pady=(8, 0))
 
-        ttk.Label(timing_box, text="Cooldown (s)").grid(row=0, column=0, sticky="w", pady=(0, 8))
+        ttk.Label(timing_box, text="Cooldown (s):").grid(row=0, column=0, sticky="w", pady=(0, 8))
         self.cooldown_var = tk.StringVar(value="2.0")
         cooldown_entry = ttk.Entry(timing_box, textvariable=self.cooldown_var, width=10)
         cooldown_entry.grid(row=0, column=1, sticky="w", padx=(8, 0), pady=(0, 8))
         ToolTip(cooldown_entry, "Minimum time between two successful runs")
 
-        ttk.Label(timing_box, text="Loop delay (s)").grid(
+        ttk.Label(timing_box, text="Loop delay (s):").grid(
             row=0, column=2, sticky="w", padx=(24, 0), pady=(0, 8)
         )
         self.loop_delay_var = tk.StringVar(value="0.5")
@@ -277,29 +309,20 @@ class MacroFormMixin:
             self._sync_form_to_macro(silent=True)
 
     def _update_trigger_fields_visibility(self):
-        for w in self.controls_col.winfo_children():
-            w.pack_forget()
         mode = trigger_mode_key(self.mode_var.get())
-        if mode in ("image", "image_absent"):
-            self.snip_btn.config(text=button_text("⬚", "Save Region"))
-            self.snip_btn.pack(side=tk.LEFT)
-            self.clear_region_btn.pack(side=tk.LEFT, padx=4)
-            self.whole_screen_cb.pack(side=tk.LEFT, padx=8)
-            self.region_row.pack(anchor="w", pady=(0, 4))
-            self.conf_row.pack(anchor="w", pady=(0, 2))
-            self.preview_frame.grid(row=0, column=1, sticky="ne", padx=(16, 0))
+        image_mode = mode in ("image", "image_absent")
+        text_mode = mode in ("text", "text_absent")
+        delay_mode = mode == "delay"
+        # grid()/grid_remove() keep the remembered grid options, so toggling
+        # rows never rebuilds or reflows the surrounding layout.
+        self.snip_btn.config(text=button_text("⬚", "Save Region" if image_mode else "Scan Region"))
+        (self.region_row.grid if image_mode or text_mode else self.region_row.grid_remove)()
+        (self.conf_row.grid if image_mode else self.conf_row.grid_remove)()
+        (self.text_row.grid if text_mode else self.text_row.grid_remove)()
+        (self.delay_row.grid if delay_mode else self.delay_row.grid_remove)()
+        (self.preview_frame.grid if image_mode else self.preview_frame.grid_remove)()
+        if image_mode:
             self._refresh_preview()
-        elif mode in ("text", "text_absent"):
-            self.preview_frame.grid_forget()
-            self.snip_btn.config(text=button_text("⬚", "Scan Region"))
-            self.snip_btn.pack(side=tk.LEFT)
-            self.clear_region_btn.pack(side=tk.LEFT, padx=4)
-            self.whole_screen_cb.pack(side=tk.LEFT, padx=8)
-            self.region_row.pack(anchor="w", pady=(0, 4))
-            self.text_row.pack(anchor="w", pady=(0, 2))
-        elif mode == "delay":
-            self.preview_frame.grid_forget()
-            self.delay_row.pack(anchor="w", pady=(0, 2))
 
     def _clear_form(self):
         self._loading_form = True
@@ -329,39 +352,58 @@ class MacroFormMixin:
             self._loading_form = False
         self._refresh_target_status()
 
+    def _blank_preview_photo(self):
+        """A solid PREVIEW_W x PREVIEW_H placeholder matching the input bg."""
+        from PIL import Image, ImageTk
+
+        canvas = Image.new("RGB", (PREVIEW_W, PREVIEW_H), PALETTE["input_bg"])
+        return ImageTk.PhotoImage(canvas)
+
     def _refresh_preview(self, macro=None):
-        """Render the macro's template image inside the detection section."""
+        """Render the macro's template inside the fixed-size preview box.
+
+        The label always shows an image of exactly PREVIEW_W x PREVIEW_H
+        pixels (the template is letterboxed onto that canvas), so switching
+        macros never resizes the form.  The caption is fixed-width too.
+        """
         info = "No image saved"
+        photo = None
         path = ""
         macro = macro if macro is not None else self.current_macro
         if macro is not None:
             path = macro.trigger.template_path or ""
-        if not path:
-            self.preview_lbl.config(image="", text="No image", width=28, height=5)
-            self._preview_photo = None
-            self.preview_info.config(text=info)
-            return
-        try:
-            from PIL import Image, ImageTk
-            import cv2
+        if path:
+            try:
+                import cv2
+                from PIL import Image, ImageTk
 
-            img = cv2.imread(abs_path(path))
-            if img is None:
-                raise OSError("unreadable")
-            h, w = img.shape[:2]
-            rgb = cv2.cvtColor(img, cv2.COLOR_BGR2RGB)
-            pil = Image.fromarray(rgb)
-            max_w, max_h = 176, 88
-            ratio = min(1.0, max_w / float(w), max_h / float(h))
-            if ratio < 1.0:
-                pil = pil.resize((max(1, int(w * ratio)), max(1, int(h * ratio))), Image.LANCZOS)
-            self._preview_photo = ImageTk.PhotoImage(pil)
-            self.preview_lbl.config(image=self._preview_photo, text="", width=0, height=0)
-            self.preview_info.config(text=f"{os.path.basename(path)}\n{w}x{h}px")
-        except Exception:
-            self._preview_photo = None
-            self.preview_lbl.config(image="", text="Preview unavailable", width=28, height=5)
+                img = cv2.imread(abs_path(path))
+                if img is None:
+                    raise OSError("unreadable")
+                h, w = img.shape[:2]
+                rgb = cv2.cvtColor(img, cv2.COLOR_BGR2RGB)
+                pil = Image.fromarray(rgb)
+                ratio = min(1.0, PREVIEW_W / float(w), PREVIEW_H / float(h))
+                if ratio < 1.0:
+                    pil = pil.resize(
+                        (max(1, int(w * ratio)), max(1, int(h * ratio))), Image.LANCZOS
+                    )
+                # Compose onto the fixed-size canvas, centered.
+                canvas = Image.new("RGB", (PREVIEW_W, PREVIEW_H), PALETTE["input_bg"])
+                canvas.paste(pil, ((PREVIEW_W - pil.width) // 2, (PREVIEW_H - pil.height) // 2))
+                photo = ImageTk.PhotoImage(canvas)
+                info = preview_info_text(os.path.basename(path), w, h)
+            except Exception:
+                photo = None
+                info = "Preview unavailable"
+        try:
+            if photo is None:
+                photo = self._blank_preview_photo()
+            self._preview_photo = photo
+            self.preview_lbl.config(image=photo)
             self.preview_info.config(text=info)
+        except tk.TclError:
+            pass
 
     def _load_macro_to_form(self, m: Macro):
         self._loading_form = True

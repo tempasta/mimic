@@ -10,7 +10,7 @@ from types import SimpleNamespace
 
 from mimic.app import blocked_macros
 from mimic.capture import FULL_MONITOR_TARGET, is_window_target
-from mimic.macro_form import TARGET_STATUS_TEXT, target_status_for
+from mimic.macro_form import TARGET_STATUS_TEXT, preview_info_text, target_status_for
 from mimic.worker import check_target_ready
 
 
@@ -109,3 +109,15 @@ class TestHealthCheckMonitorRouting:
     def test_real_check_ready_for_monitor_targets(self):
         for target in (FULL_MONITOR_TARGET, "Default Monitor", "Monitor 2"):
             assert check_target_ready(_trigger(target)) is None
+
+
+def test_preview_info_text_truncates_long_names():
+    # Long file names are truncated so the fixed-width caption never wraps
+    # and the form never changes size between macros.
+    short = preview_info_text("btn.png", 120, 40)
+    assert short == "btn.png\n120x40px"
+    name = "a_very_long_template_file_name.png"
+    long = preview_info_text(name, 640, 480)
+    assert long.startswith(name[:17] + "…")
+    assert long.endswith("\n640x480px")
+    assert len(long.splitlines()[0]) <= 18
