@@ -12,7 +12,7 @@ Mimic watches part of your screen for an image or some text. When that thing sho
 **[How to use it](#how-to-use-it)** &nbsp;·&nbsp;
 **[What's inside](#whats-inside)** &nbsp;·&nbsp;
 **[Requirements](#requirements)** &nbsp;·&nbsp;
-**[Build](#build-a-windows-executable)** &nbsp;·&nbsp;
+**[Build](#build-a-windows-installer)** &nbsp;·&nbsp;
 **[License](#license)**
 
 <p>
@@ -23,12 +23,12 @@ Mimic watches part of your screen for an image or some text. When that thing sho
 </p>
 <p>
   <img alt="Windows" src="https://img.shields.io/badge/WINDOWS%2010%20%2F%2011-2f4f7f?style=for-the-badge&logo=windows&logoColor=dce1e9">
-  <a href="https://www.python.org/"><img alt="Python" src="https://img.shields.io/badge/PYTHON%203.10%2B-3a5f94?style=for-the-badge&logo=python&logoColor=dce1e9"></a>
-  <a href="https://opencv.org/"><img alt="OpenCV" src="https://img.shields.io/badge/OPENCV%204.x-2f4f6e?style=for-the-badge&logo=opencv&logoColor=dce1e9"></a>
-  <img alt="Tkinter" src="https://img.shields.io/badge/UI-TKINTER-3f5f8f?style=for-the-badge&logoColor=dce1e9">
+  <img alt="Tauri" src="https://img.shields.io/badge/TAURI%20v2-3a5f94?style=for-the-badge&logo=tauri&logoColor=dce1e9">
+  <img alt="Rust" src="https://img.shields.io/badge/RUST%202024-2f4f6e?style=for-the-badge&logo=rust&logoColor=dce1e9">
+  <img alt="TypeScript" src="https://img.shields.io/badge/UI-VANILLA%20TS%20%2B%20VITE-3f5f8f?style=for-the-badge&logo=typescript&logoColor=dce1e9">
 </p>
 
-<img src="docs/images/main-window.png" alt="The Mimic main window: profiles on the left, the macro list and trigger settings in the middle, and the execution log below" width="760">
+<img src="docs/images/main-window.png" alt="The Mimic main window: profiles and the macro list on the left, trigger settings on the right, and the execution log below" width="760">
 
 </div>
 
@@ -48,7 +48,11 @@ Mimic is built around three simple pieces.
 
 You can point a macro at the whole monitor, at one window, or at just the region you captured. Profiles keep separate sets of macros and images, so one for a game and one for a workflow do not get in each other's way.
 
+Mimic is a Tauri v2 desktop app: a Rust 2024 backend handles capture, matching, input, storage and the macro runner, and a Vanilla TypeScript + Vite frontend renders the sharp-edged workspace. It needs no Python, OpenCV or Tesseract DLL to run.
+
 ## A look at it
+
+The screenshots below show the previous Python interface. The Tauri build keeps every feature and reorganizes the layout into a custom titlebar, a left sidebar, a two-column configuration workspace, and a docked console.
 
 <table align="center">
 <tr><td align="center">
@@ -83,54 +87,58 @@ You can point a macro at the whole monitor, at one window, or at just the region
 
 ## Install
 
-You need Windows 10 or 11 and Python 3.10 or newer. Python 3.11 is a good choice.
+Download the NSIS installer from the [releases page](https://github.com/tempasta/mimic/releases) and run it. Mimic is Windows-only and installs per user.
+
+To run from source you need [Rust](https://rustup.rs/) stable (1.85 or newer for the 2024 edition) and [Node.js](https://nodejs.org/) 20 or newer (22 recommended), plus the [WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/) that ships with Windows 11 and current Windows 10:
 
 ```powershell
 git clone https://github.com/tempasta/mimic.git
 cd mimic
-pip install -r requirements.txt
-python main.py
+npm install
+npm run tauri dev
 ```
 
-If there is a release build available, **you can also download an executable** from the [releases page](https://github.com/tempasta/mimic/releases) and skip Python entirely.
+`npm run tauri dev` starts the Vite dev server and launches the desktop window. You can also run `cargo tauri dev` from `src-tauri`.
 
-Text triggers need Tesseract OCR. It is optional for everything else. Install the [UB-Mannheim build](https://github.com/UB-Mannheim/tesseract/wiki) and make sure `tesseract` is on your `PATH`.
+Text triggers need Tesseract OCR. It is optional for everything else. Install the [UB-Mannheim build](https://github.com/UB-Mannheim/tesseract/wiki) and make sure `tesseract` is on your `PATH`. Mimic runs the CLI, so there is no Tesseract DLL dependency.
 
-On the first launch Mimic creates a `data` folder next to `main.py`:
+On first launch Mimic creates a `data` folder next to the app:
 
 ```text
 data/
   profiles.json        # your profiles and macros
-  settings.json        # window size, hotkeys, autosave, matching and macro defaults
+  settings.json        # hotkeys, autosave, matching and macro defaults
   recovery.json        # unsaved-edit snapshot for crash recovery
   stats.json           # per-macro run statistics (shown in the Run Stats dialog)
   logs/mimic.log       # rotating diagnostic log
   assets/<profile>/    # captured template images
 ```
 
-To update later, pull the new code and reinstall the requirements:
+In a debug build the folder sits at the repository root (parent of `src-tauri`); in a release build it sits next to the executable. Set `MIMIC_DATA_DIR` to point at a different `data` folder for tests or automation.
+
+To update a source checkout later, pull the new code and reinstall the frontend packages:
 
 ```powershell
 git pull
-pip install -r requirements.txt
+npm install
 ```
 
-Your `data/` folder is left alone, so profiles and settings come with you.
+Your `data/` folder is left alone, so profiles and settings come with you. Existing `data/` folders from the Python version, including `macros.json`, `macro_assets/` and `UMC1:` exports, load without migration or manual editing.
 
 ## How to use it
 
-1. Pick a profile in the top-left panel, or make a new one.
-2. Press **New** under the macro list.
-3. Choose a trigger:
-   - **image**: click *Select Screen Region & Save Image* and drag a box around the thing you want to detect.
-   - **text**: type the text Tesseract should look for.
-   - **delay**: just wait a set number of seconds.
-4. Add steps with **+ Add Action**. Double-click any step to edit it.
+1. Pick a profile in the sidebar profile bar, or use **New** to make one.
+2. Press **New Macro** in the macro toolbar.
+3. Choose a trigger in the macro header:
+   - **image**: choose the scan target, then press **Save Region** and drag a box around the thing you want to detect.
+   - **text**: type the text Tesseract should look for in **Text to find**.
+   - **delay**: set **Preset delay**.
+4. Add steps with **Add** in the Actions panel. Double-click any step to edit it; use **Up**, **Down**, **Dup**, **Copy** and **Paste** to rearrange them.
 5. Choose the window to scan, or leave it on *Full Monitor*. **Pick...** lets you click a window or target one by process name.
-6. Press **Test Match** to check the trigger, then **Run Once** or double-click the macro in the list to arm it.
-7. Open **Advanced Trigger...** when you need multiple templates, regex, fire-once, hotkeys or stop conditions. **Health Check** is worth running before a long session.
+6. Press **Test Match** to check the trigger, then **Run Once** or **Start Macro** (or double-click the macro in the table) to arm it.
+7. Open **Advanced Trigger...** when you need multiple templates, regex, fire-once, hotkeys or stop conditions. **Health Check**, **Run Stats** and **Show Scan Visualizer** live in the titlebar and are worth using before a long session. **Save All** writes your profiles.
 
-The console at the bottom tells you what happened.
+**Start All**, **Stop All** and **Pause All** sit at the bottom of the sidebar. The docked console tells you what happened.
 
 ## What's inside
 
@@ -150,7 +158,7 @@ A macro can start when a template image appears, when OCR finds some text, or af
 <summary><b>A readable list of mouse, keyboard and timing steps</b></summary>
 <br>
 
-Actions are kept in a list: mouse moves, clicks, button holds, key presses, typed text, and waits. The macro's own image can be used as a click target, with optional offsets, so the click follows the button around the screen. There is also retry-until-found with a timeout, wait-after-action, and random delays. Steps can be reordered, duplicated, removed, and undone.
+Actions are kept in a list: mouse moves, clicks, button holds, key presses, typed text, and waits. The macro's own image can be used as a click target, with optional offsets, so the click follows the button around the screen. There is also retry-until-found with a timeout, wait-after-action, and random delays. Steps can be reordered, duplicated, copied, pasted, removed, and undone.
 
 </details>
 
@@ -168,7 +176,7 @@ Actions are kept in a list: mouse moves, clicks, button holds, key presses, type
 | `focus_restore_sendinput` | Focuses the target, sends hardware input, then restores your previous focus |
 | `sendinput` | Real hardware input through SendInput |
 | `postmessage` | Background window messages, no activation |
-| `pyautogui` | The PyAutoGUI fallback |
+| `pyautogui` | Compatibility Mode: SendInput with a failsafe corner check, move duration and click intervals, implemented natively |
 
 Some games only listen to one of these. You can switch without rebuilding the macro.
 
@@ -200,7 +208,7 @@ Every profile has its own macros and its own folder of captured images. Use the 
 <summary><b>See what Mimic is actually looking at</b></summary>
 <br>
 
-The scan visualizer draws each macro's scan area over your screen. Running macros glow green, cooldowns turn yellow, and idle ones stay gray. Regions for window-targeted macros are translated into screen space and scaled as the window changes. Whole-screen macros are left out so the overlay stays readable.
+The scan visualizer draws each macro's scan area over your screen. Running macros glow green, cooldowns turn yellow, and idle ones stay gray. Regions for window-targeted macros are translated into screen space and scaled as the window changes. Delay triggers are left out so the overlay stays readable.
 
 </details>
 
@@ -220,7 +228,7 @@ When a macro targets a window, its captured region and action coordinates are st
 <summary><b>Windows, monitors, and honest fallbacks</b></summary>
 <br>
 
-Target the whole monitor, one target window, a secondary monitor ("Default Monitor", "Monitor 2", ...), or just the region you captured. Mimic never scans or lists its own windows. "Scan entire target" widens the scan to the whole target window instead of only the captured region — and if a target window is closed, the macro will not run (you are told why) and a running macro stops itself rather than falling back to scanning the wrong area. The form shows a live ✓/✗ indicator of whether the target is currently found.
+Target the whole monitor, one target window, a secondary monitor ("Default Monitor", "Monitor 2", ...), or just the region you captured. Mimic never scans or lists its own windows. "Scan entire target" widens the scan to the whole target window instead of only the captured region, and if a target window is closed, the macro will not run (you are told why) and a running macro stops itself rather than falling back to scanning the wrong area. The detection card shows a live target status indicator for whether the target is currently found.
 
 </details>
 
@@ -231,7 +239,7 @@ Target the whole monitor, one target window, a secondary monitor ("Default Monit
 <br>
 
 - **Export Profile** and **Export Macro** open a panel with a Base64 string. It contains the macros and every image they reference.
-- **Import (Base64)** takes that string, writes the images into the right profile folder, and adds the profile or macro. If the name already exists, it gets a number at the end.
+- **Import Base64** and **Import .txt** take that string, write the images into the right profile folder, and add the profile or macro after a trust confirmation. If the name already exists, it gets a number at the end.
 
 The string starts with `MIMIC1:` and is just zlib-compressed JSON in Base64. It is safe to paste into chat or save as a text file. Exports from the older `UMC1:` format still import.
 
@@ -285,6 +293,16 @@ Matching is normally scale-sensitive: if the target window changes size, a captu
 
 </details>
 
+### Themes
+
+<details>
+<summary><b>Twelve palettes, sharp edges, immediate switching</b></summary>
+<br>
+
+Mimic ships 12 built-in themes (Default (Mimic), four Catppuccin variants, Gruvbox Dark and Light, Dracula, Nord, Tokyo Night, Solarized Dark and Light). Every surface is flat and square-cornered, every color comes from the active theme's tokens, and icons are crisp inline SVGs. Pick a theme in App Settings and it applies immediately.
+
+</details>
+
 ### Power tools
 
 <details>
@@ -297,7 +315,7 @@ Matching is normally scale-sensitive: if the target window changes size, a captu
 - There is a global pause hotkey, plus hotkeys per macro.
 - **Autosave** keeps edits safe, and **crash recovery** restores them from `data/recovery.json`.
 - **Health Check** catches missing images, empty action lists and target windows that are not open.
-- Importing shows a warning first: macros can click, type, run commands and send network requests — only import from sources you trust.
+- Importing shows a warning first: macros can click, type, run commands and send network requests, so only import from sources you trust.
 
 </details>
 
@@ -307,7 +325,7 @@ Matching is normally scale-sensitive: if the target window changes size, a captu
 <summary><b>The quiet quality-of-life bits</b></summary>
 <br>
 
-The macro list has search, drag-to-reorder, an enable toggle, and each macro's hotkey and last run time. **Pick...** targets a window by clicking it or by process name. **Clean Unused Images** removes files no macro references any more. The console filters by level, searches text, and saves to a file. **App Settings** covers grayscale matching, capture interval, defaults and autosave. The whole app uses one dark theme, including the Windows title bar.
+The macro table shows an enable toggle, live state, hotkey, last run time and mode, with drag-to-reorder. **Pick...** targets a window by clicking it or by process name. **Clean Unused Images** removes files no macro references any more. The console filters by level, searches text, and saves to a file. **App Settings** covers grayscale matching, capture interval, defaults, themes and autosave.
 
 </details>
 
@@ -317,51 +335,84 @@ The macro list has search, drag-to-reorder, an enable toggle, and each macro's h
 <summary><b>What it needs</b></summary>
 <br>
 
-**Required:** Windows 10 or 11, Python 3.10 or newer, and the packages in `requirements.txt`: `opencv-python`, `numpy`, `PyAutoGUI`, `PyGetWindow`, `Pillow`, `pytesseract` and `pywin32`.
+**To run the installed app:** Windows 10 or 11 (x64) and the WebView2 Runtime, which ships with Windows 11 and current Windows 10.
 
-**Optional:** [Tesseract OCR](https://github.com/UB-Mannheim/tesseract/wiki) on your `PATH`. Only text triggers need it. Background input and window capture use Win32, so they are Windows-only.
+**To build or run from source:** Rust stable 1.85 or newer (2024 edition), Node.js 20 or newer (22 recommended), and the WebView2 Runtime.
+
+**Optional:** [Tesseract OCR](https://github.com/UB-Mannheim/tesseract/wiki) on your `PATH`. Only text triggers need it. Background input and window capture use Win32, so they are Windows-only. Python, OpenCV and PyAutoGUI are not required.
 
 </details>
 
 ## Project layout
 
 ```text
-main.py                       # entry point
+package.json                  # frontend dependencies and scripts
+package-lock.json             # pinned npm dependencies
+vite.config.ts                # Vite dev server (port 1420) and build config
+tsconfig.json                 # strict TypeScript config
+index.html                    # main app shell
+overlay.html                  # picker and scan visualizer overlay page
+src/                          # Vanilla TypeScript frontend
+  main.ts                     # bootstrap and event wiring
+  api.ts                      # Tauri invoke wrappers
+  types.ts                    # TypeScript types matching Rust IPC
+  state.ts                    # frontend state
+  theme.ts                    # CSS variable theme application
+  icons.ts                    # inline SVG icon paths
+  lib/                        # action and formatting helpers
+  styles/                     # tokens.css and flat zero-radius component CSS
+  ui/                         # titlebar, sidebar, table, editor, panels, dialogs
+  overlay/                    # overlay picker and visualizer page code
+src-tauri/                    # Rust 2024 Tauri v2 backend
+  Cargo.toml
+  Cargo.lock
+  build.rs
+  tauri.conf.json             # window, bundle and build config
+  capabilities/default.json   # Tauri permissions
+  icons/                      # app icons
+  src/
+    main.rs, lib.rs           # entry point and Tauri builder
+    app_state.rs              # managed app state
+    paths.rs                  # BASE_DIR and data locations
+    logging.rs                # rotating file log
+    error.rs                  # AppError and ApiError
+    models/                   # profiles, macros, triggers, actions, settings, themes, stats, IPC
+    storage/                  # JSON stores, recovery, assets, import/export, legacy migration
+    vision/                   # targets, DPI, capture, matcher, OCR, visualizer, overlays
+    input/                    # SendInput, background messages, shift-window input
+    runner/                   # worker loop, actions, conditions, hotkeys, updater
+    commands/                 # Tauri IPC commands
+mimic/                        # legacy Python/Tkinter implementation (parity reference)
+main.py                       # legacy Python entry point
+tests/                        # legacy pytest suite
+PORTING.md                    # Python to Tauri v2 migration contract
 assets/logo.svg               # app logo
-mimic/
-  app.py                      # MacroApp: composition, lifecycle, hotkeys, autosave, undo
-  profiles_ui.py              # profile panel and import/export UI (mixin)
-  macro_list.py               # macro tree, drag-reorder, status ticking, macro CRUD (mixin)
-  macro_form.py               # macro configuration form and window/region pickers (mixin)
-  actions_ui.py               # action list and editor operations (mixin)
-  log_console.py              # console panel with filters (mixin)
-  ui_common.py                # shared tooltip widget
-  actions_logic.py            # pure condition evaluation and variable substitution
-  models.py                   # Action, MacroTrigger, Macro, Profile
-  storage.py                  # profiles.json load/save, recovery, legacy migration
-  settings.py                 # settings.json (geometry, hotkeys, autosave)
-  stats.py                    # per-macro run statistics (data/stats.json)
-  importexport.py             # Base64 profile and macro import/export
-  capture.py                  # shared capture cache, DPI, grayscale, multi-scale matching
-  input_dispatchers.py        # SendInput and background message input
-  worker.py                   # MacroWorker and MacroRunnerManager
-  logs.py                     # rotating file logging (data/logs/)
-  hotkeys.py                  # global hotkey polling
-  overlays.py                 # region snipper, point picker, scan overlay
-  dialogs.py                  # action, trigger, settings, match, health, window, import/export dialogs
-  icon.py                     # app icon, rendered from assets/logo.svg
-  theme.py                    # dark palette and ttk styles
-  version.py                  # app version
-  paths.py                    # data locations and path helpers
-tests/                        # pytest suite (models, storage, paths, settings, import/export, stats, matching, actions logic)
-docs/images/                  # README screenshots
+docs/images/                  # README screenshots (previous interface)
 ```
 
-## Build a Windows executable
+The Python implementation under `mimic/` remains in the repository as the parity reference until its removal is approved. The Tauri app is the maintained build.
 
-You can build one locally with [Nuitka](https://nuitka.net/):
+## Build a Windows installer
+
+Install the prerequisites above, then from the repository root:
 
 ```powershell
+npm ci
+npm run tauri build
+```
+
+Tauri runs `npm run build` (TypeScript type check plus Vite build) before compiling the Rust backend. The NSIS installer lands in `src-tauri/target/release/bundle/nsis/`, and the standalone executable is `src-tauri/target/release/mimic.exe`.
+
+The workflow in `.github/workflows/build-windows.yml` does the same on `windows-latest`. It runs on manual dispatch and on any pushed `v*` tag, uploads the installer, the standalone exe and `Mimic-<tag>-windows.zip` as artifacts, and attaches them to the GitHub release for tag builds.
+
+<details>
+<summary><b>Legacy Python build (reference only)</b></summary>
+<br>
+
+The previous Tkinter implementation is still present under `mimic/` and can be built with Nuitka for parity checks:
+
+```powershell
+pip install -r requirements.txt
 pip install nuitka ordered-set zstandard
 python -m nuitka --standalone --onefile --enable-plugin=tk-inter ^
   --windows-console-mode=disable --windows-icon-from-ico=assets/logo.ico ^
@@ -370,15 +421,17 @@ python -m nuitka --standalone --onefile --enable-plugin=tk-inter ^
   --output-dir=build --output-filename=Mimic.exe main.py
 ```
 
-The workflow in `.github/workflows/build-windows.yml` does the same on `windows-latest`, uploads the exe as an artifact, and attaches it to a release when you push a `v*` tag.
+This is not the shipped build and will be removed when the Python reference is retired.
+
+</details>
 
 ## Staying up to date
 
 <details>
-<summary><b>The bootstrapper checks for updates on launch</b></summary>
+<summary><b>The updater checks on launch</b></summary>
 <br>
 
-When Mimic starts, a small themed window checks for updates and shows what it is doing. If an update is available you choose **Update** or **Skip**. From source it fast-forwards your local copy with `git pull --ff-only` (local changes are never overwritten — a dirty tree just reports failure and starts anyway); from an exe it downloads the latest release, swaps the binary, and asks you to restart. Offline or on any error, Mimic simply starts. Set `MIMIC_SKIP_UPDATER=1` to bypass the check.
+When Mimic starts, it checks for updates and shows what it is doing. If an update is available you choose **Update** or **Skip**. Source builds fast-forward the local copy with `git pull --ff-only` (local changes are never overwritten, so a dirty tree reports failure and starts anyway). Release builds download the latest `Mimic-<tag>-windows.zip` release asset, swap the executable, and ask you to restart. Offline or on any error, Mimic simply starts. Set `MIMIC_SKIP_UPDATER=1` to bypass the check.
 
 </details>
 
@@ -417,10 +470,18 @@ Try another input method. `sendmessage_activate` and `postmessage_child` work wi
 </details>
 
 <details>
-<summary><b>A PyAutoGUI macro runs away</b></summary>
+<summary><b>A Compatibility Mode macro runs away</b></summary>
 <br>
 
-`pyautogui.FAILSAFE` is on. Move the mouse to a screen corner to stop it.
+The `pyautogui` Compatibility Mode keeps the failsafe corner check. Move the mouse to a screen corner to stop it.
+
+</details>
+
+<details>
+<summary><b>Mimic says it is already running</b></summary>
+<br>
+
+Mimic holds a single-instance lock on localhost port 48765. If a launch silently exits, a stale instance is holding the port; close it from Task Manager and try again.
 
 </details>
 
@@ -430,4 +491,4 @@ Issues and pull requests are welcome. If you report a bug, include the execution
 
 ## License
 
-MIT. See [LICENSE](LICENSE). Mimic uses [OpenCV](https://opencv.org/) for template matching, [Tesseract](https://github.com/tesseract-ocr/tesseract) for text detection, and Tkinter for the interface.
+MIT. See [LICENSE](LICENSE). Mimic uses [Tesseract](https://github.com/tesseract-ocr/tesseract) for optional text detection and the Windows WebView2 Runtime for its interface.
