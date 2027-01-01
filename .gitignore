@@ -15,6 +15,9 @@ ENV/
 # Build output
 build/
 dist/
+node_modules/
+src-tauri/target/
+src-tauri/gen/schemas/
 *.egg-info/
 *.spec
 *.build/
@@ -51,6 +54,7 @@ assets/
 *.bmp
 *.gif
 !docs/**/*.png
+!src-tauri/icons/*.png
 
 # Secrets
 .env
