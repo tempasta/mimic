@@ -27,6 +27,14 @@
   color: var(--accent-primary);
 }
 
+.titlebar-logo {
+  display: block;
+  flex: 0 0 auto;
+  width: 18px;
+  height: 18px;
+  object-fit: contain;
+}
+
 .titlebar-actions {
   display: flex;
   align-items: center;
@@ -262,8 +270,63 @@
 
 .select {
   appearance: none;
-  padding-right: 22px;
-  background-image: none;
+  padding-right: 24px;
+  background: var(--bg-input);
+}
+
+.select option {
+  background: var(--bg-input);
+  color: var(--text-primary);
+}
+
+.select-wrap {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.select-wrap > .select {
+  width: 100%;
+}
+
+.select-wrap::after {
+  content: "";
+  position: absolute;
+  right: 9px;
+  top: 50%;
+  width: 0;
+  height: 0;
+  border-left: 4px solid transparent;
+  border-right: 4px solid transparent;
+  border-top: 5px solid var(--text-muted);
+  transform: translateY(-40%);
+  pointer-events: none;
+}
+
+.grow > .select-wrap {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.grow > .select-wrap > .select {
+  width: 100%;
+}
+
+.field-control > .select-wrap {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.field-control > .select-wrap > .select {
+  width: 100%;
+}
+
+.row > .btn,
+.row > .icon-btn,
+.row > .checkbox {
+  flex: 0 0 auto;
 }
 
 .input-sm,
@@ -282,6 +345,16 @@
   flex-direction: column;
   gap: 3px;
   min-width: 0;
+}
+
+.field-inline {
+  flex-direction: row;
+  align-items: center;
+  gap: 6px;
+}
+
+.field-inline .field-label {
+  white-space: nowrap;
 }
 
 .field-label {
@@ -472,6 +545,15 @@
 
 .profile-bar .select {
   flex: 1 1 auto;
+}
+
+.profile-bar .select-wrap {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.profile-bar .select-wrap > .select {
+  width: 100%;
 }
 
 .dropdown {
@@ -781,6 +863,16 @@
   white-space: nowrap;
 }
 
+.region-controls {
+  align-items: center;
+  gap: 8px;
+}
+
+.conf-input {
+  flex: 0 0 64px;
+  width: 64px;
+}
+
 /* --------------------------------------------------------- Actions panel */
 .actions-toolbar {
   display: flex;
@@ -938,13 +1030,20 @@
 .log-line {
   display: flex;
   gap: 6px;
-  align-items: baseline;
+  align-items: flex-start;
 }
 
 .log-glyph {
-  flex: 0 0 12px;
-  text-align: center;
-  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 14px;
+  height: 18px;
+  line-height: 18px;
+}
+
+.log-glyph .icon {
+  display: block;
 }
 
 .log-time {

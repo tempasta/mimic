@@ -7,8 +7,8 @@
   align-items: center;
   justify-content: center;
   padding: 20px;
-  background: var(--bg-console);
-  opacity: 0.98;
+  background: color-mix(in srgb, var(--bg-console) 55%, transparent);
+  opacity: 1;
   pointer-events: auto;
 }
 

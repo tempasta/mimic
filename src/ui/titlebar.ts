@@ -2,6 +2,7 @@
 
 import { el, setChildren } from "../lib/dom";
 import { icon } from "../icons";
+import logoUrl from "../../assets/logo.svg";
 import { subscribe, state } from "../state";
 import {
   minimizeWindow,
@@ -59,9 +60,12 @@ export function mountTitlebar(container: HTMLElement): void {
         el(
           "div",
           { class: "titlebar-brand", attrs: { "data-tauri-drag-region": true } },
-          icon("app", 16),
+          el("img", {
+            class: "titlebar-logo",
+            attrs: { src: logoUrl, alt: "", draggable: "false" },
+          }),
           el("span", {
-            text: `Mimic v${state.appVersion}`,
+            text: state.appVersion ? `Mimic v${state.appVersion}` : "Mimic",
             attrs: { "data-tauri-drag-region": true },
           }),
         ),

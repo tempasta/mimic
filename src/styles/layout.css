@@ -14,6 +14,7 @@
 }
 
 .workspace {
+  --sidebar-width: 28%;
   display: flex;
   flex: 1 1 auto;
   min-height: 0;
@@ -23,13 +24,26 @@
 .sidebar {
   display: flex;
   flex-direction: column;
-  flex: 0 0 28%;
-  width: 28%;
-  min-width: 320px;
-  max-width: 420px;
+  flex: 0 0 var(--sidebar-width);
+  width: var(--sidebar-width);
+  min-width: 240px;
+  max-width: 65%;
   min-height: 0;
   background: var(--bg-panel);
-  border-right: 1px solid var(--border-color);
+}
+
+.splitter {
+  flex: 0 0 5px;
+  cursor: col-resize;
+  background: var(--bg-base);
+  border-left: 1px solid var(--border-color);
+  touch-action: none;
+}
+
+.splitter:hover,
+.splitter.dragging {
+  background: var(--accent-primary);
+  border-left-color: var(--accent-primary);
 }
 
 .sidebar-top {

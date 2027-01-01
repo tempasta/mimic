@@ -1,6 +1,6 @@
 // Sticky macro header: name, trigger type, live state badge and run controls.
 
-import { button, el } from "../lib/dom";
+import { button, el, wrapSelect } from "../lib/dom";
 import { icon } from "../icons";
 import { triggerModesFromStore } from "../lib/actions";
 import { markMacroEdited } from "../lib/macroEdit";
@@ -104,7 +104,7 @@ export function mountMacroHeader(container: HTMLElement): void {
     dirtyDot,
     el("span", { class: "header-sep" }),
     el("span", { class: "field-label", text: "Trigger Type:" }),
-    modeSelect,
+    wrapSelect(modeSelect),
     el("span", { class: "header-sep" }),
     badge,
     el("div", { class: "spacer" }),
@@ -137,17 +137,21 @@ export function mountMacroHeader(container: HTMLElement): void {
       }
       boundMacroName = macro.name;
       const modes = triggerModesFromStore(state.triggerModes);
-      const optionsKey = modes.map((mode) => `${mode.key}:${mode.label}`).join("|");
+      const mode = macro.trigger.mode;
+      const allModes = modes.some((item) => item.key === mode)
+        ? modes
+        : [{ key: mode, label: mode }, ...modes];
+      const optionsKey = allModes.map((item) => `${item.key}:${item.label}`).join("|");
       if (modeSelect.dataset.optionsKey !== optionsKey) {
         while (modeSelect.firstChild) {
           modeSelect.removeChild(modeSelect.firstChild);
         }
-        for (const mode of modes) {
-          modeSelect.appendChild(el("option", { value: mode.key, text: mode.label }));
+        for (const item of allModes) {
+          modeSelect.appendChild(el("option", { value: item.key, text: item.label }));
         }
         modeSelect.dataset.optionsKey = optionsKey;
       }
-      modeSelect.value = macro.trigger.mode;
+      modeSelect.value = mode;
       const worker = workerFor(activeProfileName(), macro.name);
       const runnerState = worker?.state ?? "off";
       badge.textContent = STATE_LABELS[runnerState] ?? "OFF";

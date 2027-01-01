@@ -1,7 +1,7 @@
 // Action Editor: all 17 action types, nested condition branches with a depth
 // limit of 3, point picker, macro image scan fields and validation errors.
 
-import { button, checkbox, el, field, selectControl, setChildren } from "../../lib/dom";
+import { button, checkbox, el, field, selectControl, setChildren, wrapSelect } from "../../lib/dom";
 import { icon } from "../../icons";
 import {
   actionIconName,
@@ -287,7 +287,7 @@ export function openActionEditorDialog(options: ActionEditorOptions): Promise<Ac
         { ariaLabel: label.replace(/:$/, "") },
       );
       combos.set(key, combo);
-      fieldsHost.appendChild(field(label, combo));
+      fieldsHost.appendChild(field(label, wrapSelect(combo)));
       return combo;
     };
 
@@ -715,7 +715,7 @@ export function openActionEditorDialog(options: ActionEditorOptions): Promise<Ac
           "div",
           { class: "row" },
           el("span", { class: "field-label", text: "Action Type:" }),
-          typeSelect,
+          wrapSelect(typeSelect),
           typeHint,
         ),
         fieldsHost,

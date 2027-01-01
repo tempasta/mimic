@@ -2,7 +2,7 @@
 // templates, max cycles, stop minutes, action delay and macro hotkey.
 
 import { open } from "@tauri-apps/plugin-dialog";
-import { button, checkbox, el, field, selectControl, setChildren } from "../../lib/dom";
+import { button, checkbox, el, field, selectControl, setChildren, wrapSelect } from "../../lib/dom";
 import { parseNumber } from "../../lib/format";
 import { triggerModesFromStore } from "../../lib/actions";
 import { state } from "../../state";
@@ -184,8 +184,8 @@ export function openAdvancedTriggerDialog(
         el(
           "div",
           { class: "dialog-form" },
-          field("Trigger mode:", modeSelect),
-          field("Match mode (multiple templates):", matchSelect),
+          field("Trigger mode:", wrapSelect(modeSelect)),
+          field("Match mode (multiple templates):", wrapSelect(matchSelect)),
           regexCheck,
           fireOnceCheck,
           el(

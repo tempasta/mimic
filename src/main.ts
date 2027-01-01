@@ -63,6 +63,12 @@ import { EVENTS } from "./types";
 function buildShell(root: HTMLElement): void {
   const titlebarHost = el("div", { class: "titlebar-host" });
   const sidebarHost = el("div", { class: "sidebar-host" });
+  const splitter = el("div", {
+    class: "splitter",
+    role: "separator",
+    ariaLabel: "Resize sidebar",
+    attrs: { "aria-orientation": "vertical" },
+  });
   const headerHost = el("div", { class: "macro-header-host" });
   const detectionHost = el("div", { class: "detection-card-host" });
   const previewHost = el("div", { class: "preview-card-host" });
@@ -82,10 +88,11 @@ function buildShell(root: HTMLElement): void {
     actionsHost,
   );
   const mainWorkspace = el("div", { class: "main-workspace" }, mainScroll, consoleHost);
-  const workspace = el("div", { class: "workspace" }, sidebarHost, mainWorkspace);
+  const workspace = el("div", { class: "workspace" }, sidebarHost, splitter, mainWorkspace);
   const shell = el("div", { class: "app-shell" }, titlebarHost, workspace);
   setChildren(root, shell);
 
+  wireSplitter(workspace, splitter);
   mountTitlebar(titlebarHost);
   mountSidebar(sidebarHost);
   mountMacroHeader(headerHost);
@@ -93,6 +100,82 @@ function buildShell(root: HTMLElement): void {
   mountPreviewTimingCard(previewHost);
   mountActionsPanel(actionsHost);
   mountConsolePanel(consoleHost);
+}
+
+function wireSplitter(workspace: HTMLElement, splitter: HTMLElement): void {
+  const storageKey = "mimic.sidebarWidth";
+  const applyWidth = (width: number | null) => {
+    if (width === null) {
+      workspace.style.removeProperty("--sidebar-width");
+    } else {
+      workspace.style.setProperty("--sidebar-width", `${Math.round(width)}px`);
+    }
+  };
+  try {
+    const saved = window.localStorage.getItem(storageKey);
+    if (saved) {
+      const width = Number(saved);
+      if (Number.isFinite(width) && width >= 240) {
+        applyWidth(width);
+      }
+    }
+  } catch {
+    // Storage can be unavailable in restricted webview contexts.
+  }
+
+  let dragging = false;
+  const widthFor = (clientX: number): number => {
+    const rect = workspace.getBoundingClientRect();
+    const min = 240;
+    const max = Math.max(min, rect.width - 480);
+    return Math.min(max, Math.max(min, clientX - rect.left));
+  };
+  splitter.addEventListener("pointerdown", (event) => {
+    if (event.button !== 0) {
+      return;
+    }
+    dragging = true;
+    splitter.setPointerCapture(event.pointerId);
+    splitter.classList.add("dragging");
+    document.body.style.cursor = "col-resize";
+    event.preventDefault();
+  });
+  splitter.addEventListener("pointermove", (event) => {
+    if (dragging) {
+      applyWidth(widthFor(event.clientX));
+    }
+  });
+  const endDrag = (event: PointerEvent) => {
+    if (!dragging) {
+      return;
+    }
+    dragging = false;
+    splitter.classList.remove("dragging");
+    document.body.style.cursor = "";
+    try {
+      splitter.releasePointerCapture(event.pointerId);
+    } catch {
+      // Pointer capture may already have been released.
+    }
+    try {
+      const width = workspace.style.getPropertyValue("--sidebar-width");
+      if (width) {
+        window.localStorage.setItem(storageKey, width.replace("px", ""));
+      }
+    } catch {
+      // Ignore storage failures.
+    }
+  };
+  splitter.addEventListener("pointerup", endDrag);
+  splitter.addEventListener("pointercancel", endDrag);
+  splitter.addEventListener("dblclick", () => {
+    applyWidth(null);
+    try {
+      window.localStorage.removeItem(storageKey);
+    } catch {
+      // Ignore storage failures.
+    }
+  });
 }
 
 function upsertWorker(event: MacroStateEvent): void {
@@ -252,7 +335,7 @@ async function boot(): Promise<void> {
   wireShortcuts();
   try {
     await applyBootstrap();
-    document.title = `Mimic v${state.appVersion}`;
+    document.title = state.appVersion ? `Mimic v${state.appVersion}` : "Mimic";
     const label = activeProfileName();
     if (label) {
       void refreshTargetOptions();

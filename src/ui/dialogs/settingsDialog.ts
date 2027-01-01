@@ -1,6 +1,6 @@
 // App Settings dialog: all settings fields, input method and theme selects.
 
-import { button, checkbox, el, field, selectControl } from "../../lib/dom";
+import { button, checkbox, el, field, selectControl, wrapSelect } from "../../lib/dom";
 import { inputMethodsFromStore } from "../../lib/actions";
 import { deepClone } from "../../lib/actions";
 import { clamp, parseNumber } from "../../lib/format";
@@ -115,8 +115,8 @@ export function openSettingsDialog(): Promise<void> {
             field("Pause hotkey:", pauseHotkeyInput, { labelFor: "settings-pause-hotkey" }),
             field("Autosave interval (sec):", autosaveInput, { labelFor: "settings-autosave" }),
             field("Max log entries:", maxLogInput, { labelFor: "settings-max-log" }),
-            field("Default input method:", methodSelect),
-            field("Theme:", themeSelect, { class: "field-span" }),
+            field("Default input method:", wrapSelect(methodSelect)),
+            field("Theme:", wrapSelect(themeSelect), { class: "field-span" }),
           ),
           errorNode,
         ),

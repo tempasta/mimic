@@ -1,6 +1,6 @@
 // Docked collapsible console with client-side level filter and find box.
 
-import { button, el, selectControl, setChildren } from "../lib/dom";
+import { button, el, selectControl, setChildren, wrapSelect } from "../lib/dom";
 import { icon } from "../icons";
 import { clearLogFlow, saveLogFlow } from "../appOps";
 import { setConsoleState, state, subscribe } from "../state";
@@ -17,13 +17,13 @@ const LEVEL_OPTIONS: Array<{ value: string; label: string }> = [
 function glyphFor(level: LogLevel): string {
   switch (level) {
     case "success":
-      return "OK";
+      return "check-circle";
     case "warning":
-      return "!";
+      return "alert-triangle";
     case "error":
-      return "X";
+      return "x-circle";
     default:
-      return "i";
+      return "info";
   }
 }
 
@@ -109,7 +109,7 @@ export function mountConsolePanel(container: HTMLElement): void {
     toggleBtn,
     countLabel,
     el("div", { class: "spacer" }),
-    levelSelect,
+    wrapSelect(levelSelect),
     findInput,
     saveBtn,
     clearBtn,
@@ -145,7 +145,7 @@ export function mountConsolePanel(container: HTMLElement): void {
       const line = el(
         "div",
         { class: `log-line level-${entry.level}` },
-        el("span", { class: "log-glyph", text: glyphFor(entry.level) }),
+        el("span", { class: "log-glyph" }, icon(glyphFor(entry.level), 13)),
         el("span", { class: "log-time", text: entry.timestamp }),
         entry.macro_name
           ? el("span", { class: "log-macro", text: `[${entry.macro_name}]` })

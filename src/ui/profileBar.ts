@@ -1,6 +1,6 @@
 // Profile selector, profile icon actions and the single Import / Export menu.
 
-import { el, iconButton, selectControl } from "../lib/dom";
+import { el, iconButton, selectControl, wrapSelect } from "../lib/dom";
 import { icon } from "../icons";
 import { activeProfileName, state, subscribe } from "../state";
 import {
@@ -143,7 +143,7 @@ export function mountProfileBar(container: HTMLElement): void {
       el(
         "div",
         { class: "profile-bar" },
-        profileSelect,
+        wrapSelect(profileSelect),
         newBtn,
         renameBtn,
         deleteBtn,

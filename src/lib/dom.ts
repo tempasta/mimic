@@ -200,8 +200,16 @@ function applyFormOptions(node: HTMLElement, options: ElementOptions): void {
       node.cols = options.cols;
     }
   }
-  if (node instanceof HTMLOptionElement && options.selected !== undefined) {
-    node.selected = options.selected;
+  if (node instanceof HTMLOptionElement) {
+    if (options.value !== undefined) {
+      node.value = options.value;
+    }
+    if (options.disabled !== undefined) {
+      node.disabled = options.disabled;
+    }
+    if (options.selected !== undefined) {
+      node.selected = options.selected;
+    }
   }
   if (node instanceof HTMLLabelElement && options.for !== undefined) {
     node.htmlFor = options.for;
@@ -279,7 +287,12 @@ export function selectControl(
       change: (event) => onChange((event.target as HTMLSelectElement).value),
     },
   });
-  for (const item of items) {
+  const hasValue = items.some((item) => item.value === value);
+  const allItems =
+    value && !hasValue
+      ? [{ value, label: value, disabled: false }, ...items]
+      : items;
+  for (const item of allItems) {
     const option = el("option", {
       value: item.value,
       text: item.label,
@@ -290,6 +303,10 @@ export function selectControl(
   }
   node.value = value;
   return node;
+}
+
+export function wrapSelect(select: HTMLSelectElement): HTMLSpanElement {
+  return el("span", { class: "select-wrap" }, select);
 }
 
 export function textInput(

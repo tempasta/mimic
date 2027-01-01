@@ -2,11 +2,14 @@
 // fields and the Advanced Trigger button.
 
 import { button, cardTitle, checkbox, el } from "../lib/dom";
-import { basename } from "../lib/format";
+import { basename, clamp, parseNumber } from "../lib/format";
 import { markMacroEdited } from "../lib/macroEdit";
 import { currentMacro, subscribe } from "../state";
-import { openAdvancedTriggerFlow } from "../appOps";
-import { parseNumber } from "../lib/format";
+import {
+  clearTriggerImageFlow,
+  openAdvancedTriggerFlow,
+  pickRegionFlow,
+} from "../appOps";
 import { invokeCmd } from "../api";
 import { convertFileSrc } from "@tauri-apps/api/core";
 
@@ -63,6 +66,87 @@ export function mountPreviewTimingCard(container: HTMLElement): void {
   const previewSize = el("div", { class: "preview-size", text: "" });
   const previewMeta = el("div", { class: "preview-meta" }, previewName, previewSize);
   const previewRow = el("div", { class: "preview-row" }, previewBox, previewMeta);
+
+  const regionBtn = button(
+    "Save Region",
+    () => {
+      void pickRegionFlow("trigger");
+    },
+    { iconName: "camera", class: "btn-sm" },
+  );
+  regionBtn.title = "Drag to capture a region; the crop becomes the template image";
+  const clearBtn = button(
+    "Clear",
+    () => {
+      void clearTriggerImageFlow();
+    },
+    { iconName: "eraser", class: "btn-sm" },
+  );
+  clearBtn.title = "Remove the saved region and template image";
+  const wholeScreen = checkbox(
+    "Scan entire target",
+    false,
+    (checked) => {
+      if (updating) {
+        return;
+      }
+      const macro = currentMacro();
+      if (!macro) {
+        return;
+      }
+      macro.trigger.scan_whole_screen = checked;
+      markMacroEdited(["macro", "table"]);
+    },
+    { title: "Ignore the saved region and scan the entire target" },
+  );
+  const confInput = el("input", {
+    type: "number",
+    class: "input input-sm conf-input",
+    min: 0,
+    max: 100,
+    step: 1,
+    ariaLabel: "Confidence (%)",
+    title: "Match threshold as a percentage (higher = stricter)",
+    on: {
+      change: () => {
+        if (updating) {
+          return;
+        }
+        const macro = currentMacro();
+        if (!macro) {
+          return;
+        }
+        const parsed = parseNumber(confInput.value);
+        if (parsed === null) {
+          sync();
+          return;
+        }
+        const pct = clamp(parsed, 0, 100);
+        macro.trigger.confidence = pct / 100;
+        confInput.value = String(Math.round(pct));
+        markMacroEdited(["macro", "table"]);
+      },
+    },
+  });
+  const confField = el(
+    "div",
+    { class: "field field-inline" },
+    el("span", { class: "field-label", text: "Confidence (%):" }),
+    el(
+      "div",
+      { class: "field-control" },
+      confInput,
+      el("span", { class: "field-hint", text: "%" }),
+    ),
+  );
+  const regionRow = el(
+    "div",
+    { class: "row-wrap region-controls" },
+    regionBtn,
+    clearBtn,
+    wholeScreen,
+    confField,
+  );
 
   const cooldownInput = el("input", {
     type: "number",
@@ -145,6 +229,7 @@ export function mountPreviewTimingCard(container: HTMLElement): void {
   container.replaceChildren(
     cardTitle("Template Preview & Timing"),
     previewRow,
+    regionRow,
     el(
       "div",
       { class: "timing-row" },
@@ -219,6 +304,11 @@ export function mountPreviewTimingCard(container: HTMLElement): void {
     try {
       if (!macro) {
         boundMacroName = "";
+        regionBtn.disabled = true;
+        clearBtn.disabled = true;
+        regionRow.classList.add("hidden");
+        wholeScreen.classList.add("hidden");
+        confField.classList.add("hidden");
         cooldownInput.disabled = true;
         loopDelayInput.disabled = true;
         advancedBtn.disabled = true;
@@ -241,7 +331,26 @@ export function mountPreviewTimingCard(container: HTMLElement): void {
       const path = macro.trigger.template_path || "";
       const mode = macro.trigger.mode;
       const imageMode = mode === "image" || mode === "image_absent";
+      const textMode = mode === "text" || mode === "text_absent";
       previewRow.classList.toggle("hidden", !imageMode);
+      regionRow.classList.toggle("hidden", !(imageMode || textMode));
+      regionBtn.classList.toggle("hidden", !(imageMode || textMode));
+      regionBtn.disabled = !(imageMode || textMode);
+      const regionLabel = regionBtn.querySelector(".btn-label");
+      if (regionLabel) {
+        regionLabel.textContent = imageMode ? "Save Region" : "Scan Region";
+      }
+      clearBtn.classList.toggle("hidden", !(imageMode || textMode));
+      clearBtn.disabled = !(imageMode || textMode);
+      wholeScreen.classList.toggle("hidden", !imageMode);
+      confField.classList.toggle("hidden", !imageMode);
+      const wholeBox = wholeScreen.querySelector<HTMLInputElement>("input");
+      if (wholeBox && document.activeElement !== wholeBox) {
+        wholeBox.checked = macro.trigger.scan_whole_screen;
+      }
+      if (document.activeElement !== confInput) {
+        confInput.value = String(Math.round(macro.trigger.confidence * 100));
+      }
       if (path !== previewForPath || boundMacroName !== macro.name) {
         void showPreview(path, true);
       }

@@ -1,15 +1,13 @@
 // Detection & Target card: scan target, input method, region, confidence and
 // mode-specific fields (text target, preset delay) plus Test Match.
 
-import { button, cardTitle, checkbox, el, iconButton } from "../lib/dom";
+import { button, cardTitle, el, iconButton, wrapSelect } from "../lib/dom";
 import { icon } from "../icons";
 import { inputMethodsFromStore } from "../lib/actions";
-import { clamp, parseNumber } from "../lib/format";
+import { parseNumber } from "../lib/format";
 import { markMacroEdited } from "../lib/macroEdit";
 import { currentMacro, state, subscribe } from "../state";
 import {
-  clearTriggerImageFlow,
-  pickRegionFlow,
   pickWindowFlow,
   refreshTargetOptions,
   refreshTargetStatus,
@@ -81,90 +79,6 @@ export function mountDetectionCard(container: HTMLElement): void {
       },
     },
   });
-
-  const regionBtn = button(
-    "Save Region",
-    () => {
-      void pickRegionFlow("trigger");
-    },
-    { iconName: "camera", class: "btn-sm" },
-  );
-  regionBtn.title = "Drag to capture a region; the crop becomes the template image";
-  const clearBtn = button(
-    "Clear",
-    () => {
-      void clearTriggerImageFlow();
-    },
-    { iconName: "eraser", class: "btn-sm" },
-  );
-  clearBtn.title = "Remove the saved region and template image";
-
-  const wholeScreen = checkbox(
-    "Scan entire target",
-    false,
-    (checked) => {
-      if (updating) {
-        return;
-      }
-      const macro = currentMacro();
-      if (!macro) {
-        return;
-      }
-      macro.trigger.scan_whole_screen = checked;
-      markMacroEdited(["macro", "table"]);
-    },
-    { title: "Ignore the saved region and scan the entire target" },
-  );
-
-  const confInput = el("input", {
-    type: "number",
-    class: "input input-sm",
-    min: 0,
-    max: 100,
-    step: 1,
-    ariaLabel: "Confidence (%)",
-    title: "Match threshold as a percentage (higher = stricter)",
-    on: {
-      change: () => {
-        if (updating) {
-          return;
-        }
-        const macro = currentMacro();
-        if (!macro) {
-          return;
-        }
-        const parsed = parseNumber(confInput.value);
-        if (parsed === null) {
-          sync();
-          return;
-        }
-        const pct = clamp(parsed, 0, 100);
-        macro.trigger.confidence = pct / 100;
-        confInput.value = String(Math.round(pct));
-        markMacroEdited(["macro", "table"]);
-      },
-    },
-  });
-  const confField = el(
-    "div",
-    { class: "field field-inline" },
-    el("span", { class: "field-label", text: "Confidence (%):" }),
-    el(
-      "div",
-      { class: "field-control" },
-      confInput,
-      el("span", { class: "field-hint", text: "%" }),
-    ),
-  );
-
-  const regionRow = el(
-    "div",
-    { class: "row-wrap" },
-    regionBtn,
-    clearBtn,
-    wholeScreen,
-    confField,
-  );
 
   const textInput = el("input", {
     type: "text",
@@ -259,7 +173,7 @@ export function mountDetectionCard(container: HTMLElement): void {
       el(
         "div",
         { class: "row" },
-        el("div", { class: "grow" }, targetSelect),
+        el("div", { class: "grow" }, wrapSelect(targetSelect)),
         refreshBtn,
         pickBtn,
       ),
@@ -269,10 +183,9 @@ export function mountDetectionCard(container: HTMLElement): void {
       "div",
       { class: "field" },
       el("span", { class: "field-label", text: "Input method:" }),
-      el("div", { class: "field-control" }, inputSelect),
+      el("div", { class: "field-control" }, wrapSelect(inputSelect)),
     ),
     el("div", { class: "divider", role: "separator" }),
-    regionRow,
     textRow,
     delayRow,
     el("div", { class: "row" }, testBtn),
@@ -303,12 +216,18 @@ export function mountDetectionCard(container: HTMLElement): void {
 
   const syncInputOptions = () => {
     const methods = inputMethodsFromStore(state.inputMethods);
-    const key = methods.map((item) => `${item.key}:${item.label}`).join("|");
+    const current = currentMacro()?.trigger.input_method ?? "";
+    const allMethods = methods.some((item) => item.key === current)
+      ? methods
+      : current
+        ? [{ key: current, label: current }, ...methods]
+        : methods;
+    const key = allMethods.map((item) => `${item.key}:${item.label}`).join("|");
     if (inputSelect.dataset.optionsKey !== key) {
       while (inputSelect.firstChild) {
         inputSelect.removeChild(inputSelect.firstChild);
       }
-      for (const item of methods) {
+      for (const item of allMethods) {
         inputSelect.appendChild(el("option", { value: item.key, text: item.label }));
       }
       inputSelect.dataset.optionsKey = key;
@@ -325,13 +244,8 @@ export function mountDetectionCard(container: HTMLElement): void {
         boundMacroName = "";
         targetSelect.disabled = true;
         inputSelect.disabled = true;
-        regionBtn.disabled = true;
-        clearBtn.disabled = true;
-        wholeScreen.classList.add("hidden");
-        confField.classList.add("hidden");
         textRow.classList.add("hidden");
         delayRow.classList.add("hidden");
-        regionRow.classList.add("hidden");
         testBtn.disabled = true;
         statusBadge.className = "target-status unknown";
         statusBadge.replaceChildren(el("span", { text: "" }));
@@ -345,33 +259,12 @@ export function mountDetectionCard(container: HTMLElement): void {
       targetSelect.value = macro.trigger.target_window;
       inputSelect.value = macro.trigger.input_method;
       const mode = macro.trigger.mode;
-      const imageMode = mode === "image" || mode === "image_absent";
       const textMode = mode === "text" || mode === "text_absent";
       const delayMode = mode === "delay";
 
-      regionRow.classList.toggle("hidden", !(imageMode || textMode));
-      regionBtn.classList.toggle("hidden", !(imageMode || textMode));
-      regionBtn.disabled = !(imageMode || textMode);
-      const regionLabel = regionBtn.querySelector(".btn-label");
-      if (regionLabel) {
-        regionLabel.textContent = imageMode ? "Save Region" : "Scan Region";
-      }
-      clearBtn.classList.toggle("hidden", !(imageMode || textMode));
-      clearBtn.disabled = !(imageMode || textMode);
-      wholeScreen.classList.toggle("hidden", !imageMode);
-      confField.classList.toggle("hidden", !imageMode);
       textRow.classList.toggle("hidden", !textMode);
       delayRow.classList.toggle("hidden", !delayMode);
 
-      if (document.activeElement !== wholeScreen.querySelector("input")) {
-        const box = wholeScreen.querySelector<HTMLInputElement>("input");
-        if (box) {
-          box.checked = macro.trigger.scan_whole_screen;
-        }
-      }
-      if (document.activeElement !== confInput) {
-        confInput.value = String(Math.round(macro.trigger.confidence * 100));
-      }
       if (document.activeElement !== textInput) {
         textInput.value = macro.trigger.target_text;
       }
