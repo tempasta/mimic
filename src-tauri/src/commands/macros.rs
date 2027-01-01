@@ -138,6 +138,25 @@ pub(crate) fn set_selected(state: &AppState, macro_name: Option<String>) {
     }
 }
 
+fn ensure_macro_exists(state: &AppState, profile_name: &str, macro_name: &str) -> CmdResult<()> {
+    let state_file = state
+        .state
+        .lock()
+        .map_err(|_| ApiError::other("state lock poisoned"))?;
+    let profile = find_profile(&state_file, profile_name)
+        .ok_or_else(|| ApiError::not_found(format!("Profile '{profile_name}' not found.")))?;
+    if !profile
+        .macros
+        .iter()
+        .any(|macro_def| macro_def.name == macro_name)
+    {
+        return Err(ApiError::not_found(format!(
+            "Macro '{macro_name}' not found."
+        )));
+    }
+    Ok(())
+}
+
 fn default_macro_from_settings(state: &AppState, name: String) -> Macro {
     let settings = state
         .settings
@@ -164,6 +183,17 @@ pub fn create_macro(
         return Err(ApiError::validation("Macro name cannot be empty."));
     }
     let macro_def = default_macro_from_settings(&state, name.clone());
+    {
+        let state_file = state
+            .state
+            .lock()
+            .map_err(|_| ApiError::other("state lock poisoned"))?;
+        if find_profile_index(&state_file, &profile_name).is_none() {
+            return Err(ApiError::not_found(format!(
+                "Profile '{profile_name}' not found."
+            )));
+        }
+    }
     push_undo(&state);
     {
         let mut state_file = state
@@ -238,6 +268,7 @@ pub fn delete_macro(
     profile_name: String,
     macro_name: String,
 ) -> CmdResult<()> {
+    ensure_macro_exists(&state, &profile_name, &macro_name)?;
     push_undo(&state);
     state.runner.stop_macro(&profile_name, &macro_name);
     let next_selected = {
@@ -458,6 +489,7 @@ pub fn update_macro_advanced(
     macro_name: String,
     patch: AdvancedTriggerPatch,
 ) -> CmdResult<Macro> {
+    ensure_macro_exists(&state, &profile_name, &macro_name)?;
     push_undo(&state);
     let updated = {
         let mut state_file = state
@@ -511,6 +543,7 @@ pub fn clear_trigger_image(
     profile_name: String,
     macro_name: String,
 ) -> CmdResult<Macro> {
+    ensure_macro_exists(&state, &profile_name, &macro_name)?;
     push_undo(&state);
     let updated = {
         let mut state_file = state
