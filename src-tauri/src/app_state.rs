@@ -4,6 +4,8 @@ use std::sync::{Arc, Mutex};
 
 use anyhow::Result;
 use tauri::AppHandle;
+use windows::Win32::UI::WindowsAndMessaging::{MB_ICONWARNING, MB_OK, MessageBoxW};
+use windows::core::w;
 
 use crate::logging::LogBuffer;
 use crate::models::ipc::{RecoveryInfo, UpdaterState};
@@ -14,6 +16,23 @@ use crate::models::theme::{self, ThemeDefinition};
 use crate::runner::{HotkeyManager, RunnerManager};
 use crate::storage::StorageService;
 use crate::vision::{CaptureCache, OverlayRegistry};
+
+pub const SINGLE_INSTANCE_PORT: u16 = 48765;
+
+pub fn acquire_single_instance() -> Option<TcpListener> {
+    TcpListener::bind(("127.0.0.1", SINGLE_INSTANCE_PORT)).ok()
+}
+
+pub fn show_already_running() {
+    unsafe {
+        let _ = MessageBoxW(
+            None,
+            w!("Mimic is already running."),
+            w!("Already Running"),
+            MB_OK | MB_ICONWARNING,
+        );
+    }
+}
 
 #[derive(Debug, Clone)]
 pub struct UndoSnapshot {
@@ -53,6 +72,8 @@ impl AppState {
         let stats = crate::storage::stats_store::load_stats().unwrap_or_default();
         let themes = theme::all_themes();
         let active_theme = theme::get_theme(&settings.theme);
+        let capture = Arc::new(CaptureCache::new());
+        capture.set_interval(settings.capture_interval);
         let recovery_available = crate::storage::recovery::load_recovery()
             .ok()
             .flatten()
@@ -70,7 +91,7 @@ impl AppState {
             themes,
             active_theme: Mutex::new(active_theme),
             runner: Arc::new(RunnerManager::new()),
-            capture: Arc::new(CaptureCache::new()),
+            capture,
             hotkeys: Arc::new(HotkeyManager::new()),
             overlays: Mutex::new(OverlayRegistry::default()),
             visualizer_enabled: AtomicBool::new(false),
@@ -115,6 +136,25 @@ impl AppState {
     pub fn recovery_info(&self) -> RecoveryInfo {
         RecoveryInfo {
             available: self.recovery_available.load(Ordering::SeqCst),
+        }
+    }
+
+    pub fn set_single_instance(&self, listener: TcpListener) {
+        if let Ok(mut guard) = self.single_instance.lock() {
+            *guard = Some(listener);
+        }
+    }
+
+    pub fn shutdown(&self) {
+        self.visualizer_enabled.store(false, Ordering::SeqCst);
+        self.runner.stop_all();
+        self.hotkeys.stop();
+        self.capture.stop_all();
+        if let Ok(settings) = self.settings.lock() {
+            let _ = crate::storage::settings_store::save_settings(&settings);
+        }
+        if let Ok(stats) = self.stats.lock() {
+            let _ = crate::storage::stats_store::save_stats(&stats);
         }
     }
 }
