@@ -16,7 +16,8 @@ use windows::Win32::UI::WindowsAndMessaging::{
     EnumWindows, FindWindowW, GetClientRect, GetSystemMetrics, GetWindowRect, GetWindowTextLengthW,
     GetWindowTextW, GetWindowThreadProcessId, IsIconic, IsWindow, IsWindowVisible,
     MONITORINFOF_PRIMARY, SM_CXSCREEN, SM_CXVIRTUALSCREEN, SM_CYSCREEN, SM_CYVIRTUALSCREEN,
-    SM_XVIRTUALSCREEN, SM_YVIRTUALSCREEN, WindowFromPoint,
+    SM_XVIRTUALSCREEN, SM_YVIRTUALSCREEN, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOZORDER, SetWindowPos,
+    WindowFromPoint,
 };
 use windows::core::{BOOL, PCWSTR, PWSTR};
 
@@ -170,6 +171,63 @@ pub fn get_window_client_size(target: &str) -> Option<[u32; 2]> {
     let hwnd = resolve_window_handle(name)?;
     let (_x, _y, width, height) = client_geometry(hwnd)?;
     Some([width, height])
+}
+
+/// Resize a window target so its client area matches the requested size.
+///
+/// PORT NOTE: Win32 `SetWindowPos` sizes the outer window, so the frame and
+/// border extents are measured first and added to the requested client size.
+/// The window is not moved, activated or raised.
+pub fn resize_window_client_size(target: &str, width: u32, height: u32) -> Result<(), String> {
+    let name = target.trim();
+    if !is_window_target(name) {
+        return Err("Target is not a window.".to_string());
+    }
+    if width == 0 || height == 0 {
+        return Err("Target window size must be positive.".to_string());
+    }
+    let Some(hwnd) = resolve_window_handle(name) else {
+        return Err(format!("Target window '{name}' is not open."));
+    };
+    if unsafe { IsIconic(hwnd).as_bool() } {
+        return Err(format!("Target window '{name}' is minimized."));
+    }
+    let mut window_rect = RECT::default();
+    let mut client_rect = RECT::default();
+    unsafe { GetWindowRect(hwnd, &mut window_rect) }.map_err(|error| error.to_string())?;
+    unsafe { GetClientRect(hwnd, &mut client_rect) }.map_err(|error| error.to_string())?;
+    let frame_width =
+        (window_rect.right - window_rect.left) - (client_rect.right - client_rect.left);
+    let frame_height =
+        (window_rect.bottom - window_rect.top) - (client_rect.bottom - client_rect.top);
+    let outer_width = (width as i32).saturating_add(frame_width).max(1);
+    let outer_height = (height as i32).saturating_add(frame_height).max(1);
+    unsafe {
+        SetWindowPos(
+            hwnd,
+            None,
+            0,
+            0,
+            outer_width,
+            outer_height,
+            SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE,
+        )
+    }
+    .map_err(|error| error.to_string())?;
+    match get_window_client_size(name) {
+        Some([actual_w, actual_h])
+            if (actual_w as i32 - width as i32).abs() <= 1
+                && (actual_h as i32 - height as i32).abs() <= 1 =>
+        {
+            Ok(())
+        }
+        Some([actual_w, actual_h]) => Err(format!(
+            "Window resized to {actual_w}x{actual_h} instead of {width}x{height} (window size may be constrained)."
+        )),
+        None => Err(format!(
+            "Could not verify the size of target window '{name}'."
+        )),
+    }
 }
 
 pub fn client_geometry(hwnd: HWND) -> Option<(i32, i32, u32, u32)> {
@@ -677,6 +735,27 @@ mod tests {
         );
         assert!(resolve_window_handle(target).is_none());
         assert!(get_window_client_size(target).is_none());
+    }
+
+    #[test]
+    fn resize_window_client_size_rejects_invalid_targets_and_sizes() {
+        let target = "__MimicMissingWindowTitle_987654321__";
+        assert_eq!(
+            resize_window_client_size(target, 1280, 720),
+            Err(format!("Target window '{target}' is not open."))
+        );
+        assert_eq!(
+            resize_window_client_size(FULL_MONITOR_TARGET, 1280, 720),
+            Err("Target is not a window.".to_string())
+        );
+        assert_eq!(
+            resize_window_client_size(target, 0, 720),
+            Err("Target window size must be positive.".to_string())
+        );
+        assert_eq!(
+            resize_window_client_size(target, 1280, 0),
+            Err("Target window size must be positive.".to_string())
+        );
     }
 
     #[test]

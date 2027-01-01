@@ -94,6 +94,8 @@ pub fn run() {
             commands::get_window_client_size,
             commands::test_match,
             commands::health_check,
+            vision::health_check_proposals,
+            vision::apply_health_proposal,
             commands::pick_window_interactive,
             commands::pick_point_interactive,
             commands::pick_region_interactive,

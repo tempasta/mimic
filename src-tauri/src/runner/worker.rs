@@ -151,6 +151,7 @@ pub(crate) struct Worker {
     pub(crate) last_ocr: Option<Instant>,
     pub(crate) last_missing_target_log: f64,
     pub(crate) once: bool,
+    pub(crate) stop_notice: Option<String>,
 }
 
 impl Worker {
@@ -172,6 +173,7 @@ impl Worker {
             last_ocr: None,
             last_missing_target_log: 0.0,
             once,
+            stop_notice: None,
         }
     }
 
@@ -211,6 +213,45 @@ impl Worker {
         if previous != active {
             self.emit_state(self.control.state(now_epoch()));
         }
+    }
+
+    /// Notify the frontend once that this macro stopped because of a runtime
+    /// problem. `level` is "error" or "warning".
+    fn emit_stopped(&self, reason: &str, level: &str) {
+        let Some(app) = &self.app else {
+            return;
+        };
+        let _ = app.emit(
+            "macro-stopped",
+            serde_json::json!({
+                "profile_name": self.profile_name.clone(),
+                "macro_name": self.macro_def.name.clone(),
+                "reason": reason,
+                "level": level,
+                "timestamp": now_epoch(),
+            }),
+        );
+    }
+
+    fn notify_stopped_once(&mut self, reason: String, level: &str) {
+        if self.stop_notice.is_some() {
+            return;
+        }
+        self.stop_notice = Some(reason.clone());
+        self.emit_stopped(&reason, level);
+    }
+
+    /// Stop the worker on a fatal runtime error or warning and notify the UI.
+    ///
+    /// PORT NOTE: Python logs missing targets and action tracebacks then lets
+    /// the thread exit. The Rust worker keeps the same stop behavior and adds
+    /// an explicit `macro-stopped` event so the frontend can surface a toast.
+    fn fatal_stop(&mut self, log_message: String, reason: String, level: &str) {
+        if self.stop_notice.is_none() {
+            self.log(log_message);
+        }
+        self.notify_stopped_once(reason, level);
+        self.control.stop();
     }
 
     fn record_run(&self, ok: bool, seconds: f64) {
@@ -256,9 +297,13 @@ impl Worker {
         let now = now_epoch();
         if now - self.last_missing_target_log >= MISSING_TARGET_LOG_INTERVAL {
             self.last_missing_target_log = now;
-            let name = self.macro_def.name.clone();
-            self.log(format!("[{}] {} Stopping.", name, problem));
+            if self.stop_notice.is_none() {
+                let name = self.macro_def.name.clone();
+                self.log(format!("[{}] {} Stopping.", name, problem));
+            }
         }
+        self.notify_stopped_once(problem, "warning");
+        self.control.stop();
         true
     }
 
@@ -336,7 +381,11 @@ impl Worker {
         let name = self.macro_def.name.clone();
         let template_paths = trigger.all_templates();
         if template_paths.is_empty() {
-            self.log(format!("[{}] No template image configured.", name));
+            self.fatal_stop(
+                format!("[{}] No template image configured.", name),
+                "No template image configured.".to_string(),
+                "warning",
+            );
             return None;
         }
         let (view_image, base) = match self.view(trigger) {
@@ -346,7 +395,11 @@ impl Worker {
                 return None;
             }
             Err(error) => {
-                self.log(format!("[{}] Capture failed: {}", name, error));
+                self.fatal_stop(
+                    format!("[{}] Capture failed: {}", name, error),
+                    format!("Capture failed: {error}"),
+                    "error",
+                );
                 return None;
             }
         };
@@ -360,9 +413,13 @@ impl Worker {
                         .file_name()
                         .and_then(|value| value.to_str())
                         .unwrap_or(path.as_str());
-                    self.log(format!("[{}] Template missing: {}", name, basename));
-                    candidates.push(None);
-                    continue;
+                    self.fatal_stop(
+                        format!("[{}] Template missing: {}", name, basename),
+                        format!("Template missing: {basename}"),
+                        "warning",
+                    );
+                    visualizer::clear_match(&name);
+                    return None;
                 }
             };
             let (tw, th) = template.dimensions();
@@ -422,7 +479,12 @@ impl Worker {
                 visualizer::clear_match(&name);
                 return None;
             }
-            Err(_) => {
+            Err(error) => {
+                self.fatal_stop(
+                    format!("[{}] Capture failed: {}", name, error),
+                    format!("Capture failed: {error}"),
+                    "error",
+                );
                 visualizer::clear_match(&name);
                 return None;
             }
@@ -435,10 +497,18 @@ impl Worker {
             }
             Err(error) => {
                 if error.starts_with("Invalid regex:") {
-                    self.log(format!("[{}] Invalid regex: {}", name, target));
+                    self.fatal_stop(
+                        format!("[{}] Invalid regex: {}", name, target),
+                        format!("Invalid regex: {target}"),
+                        "warning",
+                    );
                 } else {
                     let reason = error.strip_prefix("OCR failed: ").unwrap_or(&error);
-                    self.log(format!("[{}] OCR failed: {}", name, reason));
+                    self.fatal_stop(
+                        format!("[{}] OCR failed: {}", name, reason),
+                        format!("OCR failed: {reason}"),
+                        "error",
+                    );
                 }
                 visualizer::clear_match(&name);
                 None
@@ -608,7 +678,12 @@ impl Worker {
             self.record_run(result.is_ok(), seconds);
             self.set_running_actions(false);
 
-            if result.is_err() {
+            if let Err(error) = result {
+                self.fatal_stop(
+                    format!("[{}] Action failed: {} Stopping.", name, error),
+                    format!("Action failed: {error}"),
+                    "error",
+                );
                 break;
             }
 

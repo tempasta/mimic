@@ -3,6 +3,7 @@
 
 import { open, save } from "@tauri-apps/plugin-dialog";
 import { writeText } from "@tauri-apps/plugin-clipboard-manager";
+import { listen } from "@tauri-apps/api/event";
 import * as api from "./api";
 import { errorMessage, normalizeError } from "./api";
 import type {
@@ -30,6 +31,8 @@ import {
   setStateFile,
   setTargetStatus,
   state,
+  macroByName,
+  workerFor,
 } from "./state";
 import { deepClone, setActionCatalog } from "./lib/actions";
 import { basename } from "./lib/format";
@@ -128,7 +131,35 @@ export function reportError(title: string, error: unknown, showDialog = false): 
 
 // ------------------------------------------------------------------ Startup
 
+interface MacroStoppedEvent {
+  profile_name: string;
+  macro_name: string;
+  reason: string;
+  level: string;
+  timestamp: number;
+}
+
+let macroStoppedListenerReady = false;
+
+function wireMacroStoppedListener(): void {
+  if (macroStoppedListenerReady) {
+    return;
+  }
+  macroStoppedListenerReady = true;
+  void listen<MacroStoppedEvent>("macro-stopped", (event) => {
+    const payload = event.payload;
+    if (!payload || typeof payload.macro_name !== "string") {
+      return;
+    }
+    const reason = typeof payload.reason === "string" ? payload.reason : "Runtime error.";
+    const level = payload.level === "error" ? "error" : "warning";
+    toast(`Macro '${payload.macro_name}' stopped: ${reason}`, level, 7000);
+    emit("runner", "table", "macro");
+  }).catch(() => undefined);
+}
+
 export async function applyBootstrap(): Promise<void> {
+  wireMacroStoppedListener();
   const boot = await api.getBootstrapState();
   state.stateFile = boot.state;
   state.settings = boot.settings;
@@ -281,7 +312,10 @@ export async function runHealthCheck(): Promise<void> {
   }
   try {
     const issues = await api.healthCheck(profile, macro.name);
-    openHealthDialog(`Health Check - ${macro.name}`, issues);
+    openHealthDialog(`Health Check - ${macro.name}`, issues, {
+      profileName: profile,
+      macroName: macro.name,
+    });
   } catch (error) {
     reportError("Health Check Failed", error, true);
   }
@@ -659,12 +693,62 @@ async function handleBlockedMacro(macroName: string, error: unknown): Promise<vo
   logLocal(`Not started '${macroName}': ${message}`, "warning");
 }
 
+function healthContextForIssues(
+  profileName: string,
+  issues: string[],
+): { profileName: string; macroName: string } | undefined {
+  const names = new Set<string>();
+  for (const issue of issues) {
+    const index = issue.indexOf(": ");
+    if (index <= 0) {
+      continue;
+    }
+    const name = issue.slice(0, index);
+    if (macroByName(profileName, name)) {
+      names.add(name);
+    }
+  }
+  if (names.size !== 1) {
+    return undefined;
+  }
+  return { profileName, macroName: [...names][0] };
+}
+
+async function confirmMacroStart(
+  profile: string,
+  macroName: string,
+): Promise<boolean> {
+  let issues: string[];
+  try {
+    issues = await api.healthCheck(profile, macroName);
+  } catch (error) {
+    logLocal(`Health check skipped for '${macroName}': ${errorMessage(error)}`, "warning");
+    return true;
+  }
+  if (issues.length === 0) {
+    return true;
+  }
+  openHealthDialog("Pre-Run Health Check", issues, {
+    profileName: profile,
+    macroName,
+  });
+  return showConfirm({
+    title: "Proceed?",
+    message: `Issues were found. Start '${macroName}' anyway?`,
+    confirmLabel: "Start Macro",
+  });
+}
+
 export async function startMacroFlow(macroName: string): Promise<void> {
   const profile = activeProfileName();
   if (!profile) {
     return;
   }
   try {
+    await flushMacroSave();
+    if (!(await confirmMacroStart(profile, macroName))) {
+      return;
+    }
     const snapshot = await api.startMacro(profile, macroName);
     state.runner = snapshot;
     emit("runner", "table", "macro");
@@ -697,6 +781,13 @@ export async function toggleMacroFlow(macroName: string): Promise<void> {
     return;
   }
   try {
+    const isRunning = workerFor(profile, macroName) !== null;
+    if (!isRunning) {
+      await flushMacroSave();
+      if (!(await confirmMacroStart(profile, macroName))) {
+        return;
+      }
+    }
     const snapshot = await api.toggleMacro(profile, macroName);
     state.runner = snapshot;
     emit("runner", "table", "macro");
@@ -715,6 +806,10 @@ export async function runOnceFlow(macroName: string): Promise<void> {
     return;
   }
   try {
+    await flushMacroSave();
+    if (!(await confirmMacroStart(profile, macroName))) {
+      return;
+    }
     const snapshot = await api.runOnce(profile, macroName);
     state.runner = snapshot;
     logLocal(`Run-once started for '${macroName}'.`);
@@ -754,7 +849,11 @@ export async function startAllFlow(): Promise<void> {
     }
     let proceedWithIssues = false;
     if (plan.health_issues.length > 0) {
-      openHealthDialog("Pre-Run Health Check", plan.health_issues);
+      openHealthDialog(
+        "Pre-Run Health Check",
+        plan.health_issues,
+        healthContextForIssues(profile, plan.health_issues),
+      );
       const proceed = await showConfirm({
         title: "Proceed?",
         message: "Issues were found. Start all enabled macros anyway?",
@@ -774,7 +873,11 @@ export async function startAllFlow(): Promise<void> {
       const apiError = normalizeError(error);
       if (apiError.code === "needs_confirmation" && !proceedWithIssues) {
         const issues = apiError.issues.length > 0 ? apiError.issues : [apiError.message];
-        openHealthDialog("Pre-Run Health Check", issues);
+        openHealthDialog(
+          "Pre-Run Health Check",
+          issues,
+          healthContextForIssues(profile, issues),
+        );
         const proceed = await showConfirm({
           title: "Proceed?",
           message: "Issues were found. Start all enabled macros anyway?",

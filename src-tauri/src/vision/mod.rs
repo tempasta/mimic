@@ -9,7 +9,11 @@ use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
 use image::RgbImage;
+use serde::{Deserialize, Serialize};
+use tauri::State;
 
+use crate::app_state::AppState;
+use crate::error::{ApiError, CmdResult};
 use crate::models::constants::FULL_MONITOR_TARGET;
 use crate::models::ipc::OverlayPayload;
 use crate::models::profile::Macro;
@@ -327,6 +331,166 @@ pub fn health_check_macro(macro_def: &Macro, base_dir: &Path) -> Vec<String> {
     issues
 }
 
+pub const PROPOSAL_RESIZE_WINDOW: &str = "resize_window";
+
+/// A structured, automatable fix offered by the health check dialog.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct HealthProposal {
+    pub id: String,
+    pub kind: String,
+    pub title: String,
+    pub description: String,
+    pub current_value: String,
+    pub target_value: String,
+}
+
+/// Result of applying one health proposal.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct HealthResolutionResult {
+    pub applied: bool,
+    pub message: String,
+    pub remaining_issues: Vec<String>,
+}
+
+/// Build structured fix proposals for a macro's health check issues.
+///
+/// PORT NOTE: Python only lists health issues. Proposals are an additive
+/// helper that maps known issue patterns to concrete, confirmable actions.
+pub fn health_proposals_for_macro(macro_def: &Macro, _base_dir: &Path) -> Vec<HealthProposal> {
+    let mut proposals = Vec::new();
+    let trigger = &macro_def.trigger;
+    let target = trigger.target_window.trim();
+    if target.is_empty() || !targets::is_window_target(target) {
+        return proposals;
+    }
+    if targets::check_target_ready(target).is_some() {
+        return proposals;
+    }
+    let Some([current_w, current_h]) = targets::get_window_client_size(target) else {
+        return proposals;
+    };
+    let Some([saved_w, saved_h]) = trigger.window_size else {
+        return proposals;
+    };
+    if saved_w == 0 || saved_h == 0 {
+        return proposals;
+    }
+    if dpi::aspect_ratio_matches(Some([saved_w, saved_h]), Some([current_w, current_h]), 0.01) {
+        return proposals;
+    }
+    proposals.push(HealthProposal {
+        id: format!("resize_window:{saved_w}x{saved_h}"),
+        kind: PROPOSAL_RESIZE_WINDOW.to_string(),
+        title: "Resize target window".to_string(),
+        description: format!(
+            "Resize '{target}' so its client area matches the saved resolution {saved_w}x{saved_h}."
+        ),
+        current_value: format!("{current_w}x{current_h}"),
+        target_value: format!("{saved_w}x{saved_h}"),
+    });
+    proposals
+}
+
+/// Apply a health proposal by id. Recomputes proposals first so stale or
+/// unknown ids are rejected instead of resizing with client supplied values.
+pub fn apply_health_proposal_for_macro(
+    macro_def: &Macro,
+    base_dir: &Path,
+    proposal_id: &str,
+) -> Result<HealthResolutionResult, String> {
+    let proposals = health_proposals_for_macro(macro_def, base_dir);
+    let Some(proposal) = proposals.iter().find(|item| item.id == proposal_id) else {
+        return Err(format!("Health proposal '{proposal_id}' is not available."));
+    };
+    match proposal.kind.as_str() {
+        PROPOSAL_RESIZE_WINDOW => {
+            let target = macro_def.trigger.target_window.trim();
+            let Some([saved_w, saved_h]) = macro_def.trigger.window_size else {
+                return Err("No saved window size for this macro.".to_string());
+            };
+            match targets::resize_window_client_size(target, saved_w, saved_h) {
+                Ok(()) => Ok(HealthResolutionResult {
+                    applied: true,
+                    message: format!("Resized '{target}' to {saved_w}x{saved_h}."),
+                    remaining_issues: health_check_macro(macro_def, base_dir),
+                }),
+                Err(reason) => Ok(HealthResolutionResult {
+                    applied: false,
+                    message: format!("Could not resize '{target}': {reason}"),
+                    remaining_issues: health_check_macro(macro_def, base_dir),
+                }),
+            }
+        }
+        other => Err(format!("Unsupported health proposal kind '{other}'.")),
+    }
+}
+
+fn find_macro_for_health(
+    state: &AppState,
+    profile_name: &str,
+    macro_name: &str,
+) -> Result<Macro, ApiError> {
+    let state_file = state
+        .state
+        .lock()
+        .map_err(|_| ApiError::other("state lock poisoned"))?;
+    let profile = state_file
+        .profiles
+        .iter()
+        .find(|profile| profile.name == profile_name)
+        .ok_or_else(|| ApiError::not_found(format!("Profile '{profile_name}' not found.")))?;
+    profile
+        .macros
+        .iter()
+        .find(|macro_def| macro_def.name == macro_name)
+        .cloned()
+        .ok_or_else(|| ApiError::not_found(format!("Macro '{macro_name}' not found.")))
+}
+
+/// List structured fix proposals for a macro health check.
+///
+/// PORT NOTE: register this command in `lib.rs` `generate_handler!` (or move
+/// the wrapper into `commands/vision.rs`) to expose it over Tauri IPC.
+#[tauri::command(rename_all = "snake_case")]
+pub async fn health_check_proposals(
+    state: State<'_, AppState>,
+    profile_name: String,
+    macro_name: String,
+) -> CmdResult<Vec<HealthProposal>> {
+    let macro_def = find_macro_for_health(&state, &profile_name, &macro_name)?;
+    let base_dir = state.storage.base_dir.clone();
+    tauri::async_runtime::spawn_blocking(move || health_proposals_for_macro(&macro_def, &base_dir))
+        .await
+        .map_err(|error| ApiError::other(error.to_string()))
+}
+
+/// Apply one structured health proposal and return the refreshed issues.
+///
+/// PORT NOTE: register this command in `lib.rs` `generate_handler!` (or move
+/// the wrapper into `commands/vision.rs`) to expose it over Tauri IPC.
+#[tauri::command(rename_all = "snake_case")]
+pub async fn apply_health_proposal(
+    state: State<'_, AppState>,
+    profile_name: String,
+    macro_name: String,
+    proposal_id: String,
+) -> CmdResult<HealthResolutionResult> {
+    let macro_def = find_macro_for_health(&state, &profile_name, &macro_name)?;
+    let base_dir = state.storage.base_dir.clone();
+    let target = macro_def.trigger.target_window.trim().to_string();
+    let worker_macro = macro_def.clone();
+    let result = tauri::async_runtime::spawn_blocking(move || {
+        apply_health_proposal_for_macro(&worker_macro, &base_dir, &proposal_id)
+    })
+    .await
+    .map_err(|error| ApiError::other(error.to_string()))?
+    .map_err(ApiError::other)?;
+    if result.applied {
+        state.capture.invalidate(Some(&target));
+    }
+    Ok(result)
+}
+
 fn resolve_image_path(path: &str, base_dir: &Path) -> PathBuf {
     let candidate = PathBuf::from(path);
     if candidate.is_absolute() {
@@ -452,6 +616,31 @@ mod tests {
         macro_def.trigger.target_window = FULL_MONITOR_TARGET.to_string();
         macro_def.trigger.region = Some([0, 0, 10, 10]);
         assert!(health_check_macro(&macro_def, Path::new(".")).is_empty());
+    }
+
+    #[test]
+    fn health_proposals_skip_monitor_and_missing_targets() {
+        let mut macro_def = macro_with_actions("monitor", 1);
+        macro_def.trigger.mode = "text".to_string();
+        macro_def.trigger.target_text = "Ready".to_string();
+        macro_def.trigger.target_window = FULL_MONITOR_TARGET.to_string();
+        macro_def.trigger.window_size = Some([1280, 720]);
+        assert!(health_proposals_for_macro(&macro_def, Path::new(".")).is_empty());
+
+        macro_def.trigger.target_window = "MimicMissingWindow_XYZ".to_string();
+        assert!(health_proposals_for_macro(&macro_def, Path::new(".")).is_empty());
+    }
+
+    #[test]
+    fn apply_health_proposal_rejects_unknown_ids() {
+        let mut macro_def = macro_with_actions("monitor", 1);
+        macro_def.trigger.mode = "text".to_string();
+        macro_def.trigger.target_text = "Ready".to_string();
+        macro_def.trigger.target_window = FULL_MONITOR_TARGET.to_string();
+        assert_eq!(
+            apply_health_proposal_for_macro(&macro_def, Path::new("."), "missing"),
+            Err("Health proposal 'missing' is not available.".to_string())
+        );
     }
 
     #[test]
