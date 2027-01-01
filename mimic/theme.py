@@ -123,10 +123,10 @@ def _make_theme(
 THEMES = {
     "Default (Mimic)": dict(DARK),
     "Catppuccin Mocha": _make_theme(
+        "#181825",
         "#1e1e2e",
         "#313244",
-        "#45475a",
-        "#181825",
+        "#11111b",
         "#cdd6f4",
         "#a6adc8",
         "#89b4fa",

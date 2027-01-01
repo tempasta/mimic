@@ -138,7 +138,7 @@ export async function applyBootstrap(): Promise<void> {
   state.stats = boot.stats;
   state.dirty = boot.dirty;
   state.recoveryAvailable = boot.recovery_available;
-  state.appVersion = boot.app_version || "1.3.0";
+  state.appVersion = boot.app_version;
   state.triggerModes = boot.trigger_modes;
   state.inputMethods = boot.input_methods;
   state.updater = boot.updater ?? defaultUpdater();

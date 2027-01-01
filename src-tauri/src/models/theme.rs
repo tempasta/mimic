@@ -59,10 +59,10 @@ const THEME_PALETTES: &[(&str, [&str; 33])] = &[
     (
         "Catppuccin Mocha",
         [
-            "#1e1e2e", "#313244", "#45475a", "#181825", "#181825", "#151520", "#282839", "#5d6176",
-            "#cdd6f4", "#a6adc8", "#ffffff", "#89b4fa", "#9bbffb", "#6e90c8", "#a1c0f8", "#59709e",
-            "#a6e3a1", "#364143", "#a6e3a1", "#f9e2af", "#454145", "#f9e2af", "#313953", "#a1c0f8",
-            "#f38ba8", "#443244", "#89dceb", "#cba6f7", "#a6adc8", "#f9e2af", "#a6e3a1", "#89dceb",
+            "#181825", "#1e1e2e", "#313244", "#11111b", "#181825", "#11111b", "#1e1e2e", "#45475a",
+            "#cdd6f4", "#a6adc8", "#11111b", "#89b4fa", "#9bbffb", "#6e90c8", "#a1c0f8", "#2a3f5f",
+            "#a6e3a1", "#1e2d24", "#a6e3a1", "#f9e2af", "#2f2a1e", "#f9e2af", "#1e2436", "#a1c0f8",
+            "#f38ba8", "#2e1f2a", "#89dceb", "#cba6f7", "#a6adc8", "#f9e2af", "#a6e3a1", "#89dceb",
             "#cba6f7",
         ],
     ),
@@ -246,16 +246,16 @@ mod tests {
     }
 
     #[test]
-    fn mocha_theme_values_match_python() {
+    fn mocha_theme_uses_darker_catppuccin_surfaces() {
         let theme = get_theme("Catppuccin Mocha");
         assert_eq!(theme.name, "Catppuccin Mocha");
         assert_eq!(
             theme.tokens.get("--bg-base").map(String::as_str),
-            Some("#1e1e2e")
+            Some("#181825")
         );
         assert_eq!(
             theme.tokens.get("--bg-console").map(String::as_str),
-            Some("#151520")
+            Some("#11111b")
         );
         assert_eq!(
             theme.tokens.get("--accent-primary").map(String::as_str),

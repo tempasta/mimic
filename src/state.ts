@@ -82,7 +82,7 @@ export function defaultUpdater(): UpdaterState {
   return {
     phase: "idle",
     status: "",
-    current_label: "v1.3.0",
+    current_label: "",
     latest_label: null,
     progress: null,
     can_update: false,
@@ -100,7 +100,7 @@ export const state: AppState = {
   stats: {},
   dirty: false,
   recoveryAvailable: false,
-  appVersion: "1.3.0",
+  appVersion: "",
   triggerModes: [],
   inputMethods: [],
   updater: defaultUpdater(),

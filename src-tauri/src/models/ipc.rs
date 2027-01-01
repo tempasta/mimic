@@ -114,7 +114,7 @@ impl Default for UpdaterState {
         Self {
             phase: "idle".to_string(),
             status: String::new(),
-            current_label: "v1.3.0".to_string(),
+            current_label: format!("v{}", crate::models::constants::APP_VERSION),
             latest_label: None,
             progress: None,
             can_update: false,

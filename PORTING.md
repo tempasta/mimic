@@ -1,4 +1,4 @@
-# Mimic v1.3.0 Python to Tauri v2 Migration Contract
+# Mimic v2.0.0 Python to Tauri v2 Migration Contract
 
 Status: Phase 1 audit complete. This document is the implementation contract for Phases 2 and 3.
 No application code has been written yet. Python source remains in the repository as the parity reference until explicitly approved for removal.
@@ -39,7 +39,7 @@ Authoritative Python behavior:
 | Profile/macro/actions/console/form UI behavior | `mimic/profiles_ui.py`, `mimic/macro_list.py`, `mimic/macro_form.py`, `mimic/actions_ui.py`, `mimic/log_console.py` |
 | Dialogs and overlays | `mimic/dialogs.py`, `mimic/themed_dialogs.py`, `mimic/overlays.py` |
 | Updater | `mimic/updater.py` |
-| Version | `mimic/version.py` (`1.3.0`) |
+| Version | `mimic/version.py` (`2.0.0`) |
 | Existing CI | `.github/workflows/ci.yml`, `.github/workflows/build-windows.yml` |
 | Existing repo guidance | `AGENTS.md` |
 
@@ -1166,15 +1166,15 @@ All events use `app.emit(event_name, payload)`.
 - Crisp inline SVG icons only, `14px` to `16px`, `stroke="currentColor"`, no Unicode or ASCII glyph buttons such as `+`, `x`, arrows, gear, play, stop, or folder.
 - Use `src/icons.ts` with Lucide path definitions. Icons inherit color from the active theme.
 - Custom titlebar uses `decorations: false` and `data-tauri-drag-region`.
-- Tauri window: default `1280x840`, minimum `1180x760`, resizable, centered, title `Mimic v1.3.0`.
+- Tauri window: default `1280x840`, minimum `1180x760`, resizable, centered, title `Mimic` (the UI shows the backend version).
 
 ### 11.2 Layout hierarchy
 
 1. Custom titlebar, height 36px:
-   - Left: app icon, `Mimic v1.3.0`, global triggers `App Settings`, `Run Stats`, `Health Check`, `Show Scan Visualizer` / `Hide Scan Visualizer`.
+   - Left: app icon, `Mimic` plus the backend version, global triggers `App Settings`, `Run Stats`, `Health Check`, `Show Scan Visualizer` / `Hide Scan Visualizer`.
    - Right: minimize, maximize/restore, close icon buttons.
 2. Workspace split:
-   - Left sidebar 28% width, minimum 320px, maximum 420px.
+   - Left sidebar default 28% width, resizable via a draggable splitter, minimum 240px.
    - Right main workspace 72% width.
 3. Sidebar:
    - Profile bar: compact profile select, icon buttons `New`, `Rename`, `Delete`, and a single `Import / Export` dropdown menu with `Import Base64`, `Import .txt`, `Export Profile`, `Export Macro`, `Clean Unused Images`.
