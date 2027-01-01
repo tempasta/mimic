@@ -28,6 +28,19 @@ pub fn run() {
             state.set_single_instance(listener);
             let hotkeys = state.hotkeys.clone();
             app.manage(state);
+            {
+                let loaded = app.state::<app_state::AppState>();
+                let profile = loaded.active_profile();
+                logging::log(
+                    &loaded,
+                    format!(
+                        "Loaded profile '{}' with {} macro(s).",
+                        profile.name,
+                        profile.macros.len()
+                    ),
+                    None,
+                );
+            }
             hotkeys.start(handle.clone());
             storage::recovery::start_autosave(handle.clone());
             runner::updater::start_startup_update(handle);
