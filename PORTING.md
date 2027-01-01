@@ -1178,14 +1178,14 @@ All events use `app.emit(event_name, payload)`.
    - Right main workspace 72% width.
 3. Sidebar:
    - Profile bar: compact profile select, icon buttons `New`, `Rename`, `Delete`, and a single `Import / Export` dropdown menu with `Import Base64`, `Import .txt`, `Export Profile`, `Export Macro`, `Clean Unused Images`.
-   - Macro queue table with columns `On`, `State`, `Macro Name`, `Hotkey`, `Last Run`, `Mode`.
+   - Macro queue table with columns `Enable`, `State`, `Macro Name`, `Hotkey`, `Last Run`, `Mode`. Columns are resizable and widths persist in local storage.
    - Macro micro-toolbar above table: `New Macro`, `Duplicate`, `Delete`, `Save All`.
    - Pinned footer at bottom: `Start All`, `Stop All`, `Pause All`.
 4. Right workspace:
    - Sticky macro header: macro name input, trigger type select, live status badge (`OFF` / `ON` / `RUN` / `CD`), `Start Macro` / `Stop Macro`, `Run Once`.
    - Configuration 2-column grid:
-     - Left card `Detection & Target`: scan target select, `Refresh`, `Pick...`, target status badge, input method select, confidence percent input, `Scan entire target` checkbox, `Save Region` / `Clear`, plus dynamic fields for text modes (`Text to find`) and delay mode (`Preset delay`), plus `Test Match` action.
-     - Right card `Template Preview & Timing`: template preview box with image, `WxHpx`, filename, blank states `No image saved` / `Preview unavailable`; timing fields `Cooldown (s)`, `Loop delay (s)`, `Loop continuously`; `Advanced Trigger...` button.
+     - Left card `Detection & Target`: scan target select, `Refresh`, `Pick...`, target status badge, input method select, confidence percent input, `Scan entire target` checkbox, `Save Region` / `Clear`, plus dynamic fields for text modes (`Text to find`) and delay mode (`Preset delay`), timing fields `Cooldown (s)` and `Loop delay (s)`, plus `Test Match` action.
+     - Right card `Template Preview & Timing`: template preview box with image, `WxHpx`, filename, blank states `No image saved` / `Preview unavailable`; `Loop continuously` checkbox; `Advanced Trigger...` button.
    - `Actions` panel: toolbar `Add`, `Edit`, `Remove`, `Up`, `Down`, `Dup`, `Copy`, `Paste`; indexed step list `1 | Press Key | Press key 'p'` with action color tokens and alternating row backgrounds. Double-click edits, Delete removes.
    - Docked collapsible bottom `Console`: level filter, find input, `Save Log...`, `Clear`, monospace output. Default open height about 180px.
 
