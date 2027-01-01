@@ -8,6 +8,24 @@ pub struct LogBuffer {
     cap: usize,
 }
 
+pub fn log(
+    state: &crate::app_state::AppState,
+    message: impl Into<String>,
+    macro_name: Option<String>,
+) -> LogEntry {
+    match state.logs.lock() {
+        Ok(mut buffer) => buffer.push(message, macro_name),
+        Err(_) => LogEntry {
+            seq: 0,
+            timestamp: String::new(),
+            level: LogLevel::Error,
+            message: "Log buffer lock poisoned.".to_string(),
+            line: "Log buffer lock poisoned.".to_string(),
+            macro_name,
+        },
+    }
+}
+
 impl Default for LogBuffer {
     fn default() -> Self {
         Self::new(3000)

@@ -26,6 +26,10 @@ impl CaptureCache {
     }
 
     pub fn stop_all(&self) {}
+
+    pub fn get_frame(&self, _target: &str) -> Option<std::sync::Arc<capture::CapturedFrame>> {
+        None
+    }
 }
 
 impl Default for CaptureCache {
@@ -42,4 +46,11 @@ impl Default for OverlayRegistry {
     fn default() -> Self {
         Self { next_id: 1 }
     }
+}
+
+pub fn health_check_macro(
+    _macro_def: &crate::models::profile::Macro,
+    _base_dir: &std::path::Path,
+) -> Vec<String> {
+    Vec::new()
 }
