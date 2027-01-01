@@ -615,18 +615,20 @@
 .macro-table-head,
 .macro-row {
   display: grid;
-  grid-template-columns: 26px 66px minmax(0, 1fr) 64px 50px 72px;
+  grid-template-columns: var(--macro-cols, 44px 48px 150px 58px 78px 64px);
   align-items: center;
   column-gap: 4px;
+  padding: 0 4px;
+  min-width: max-content;
 }
 
 .macro-table-head {
-  flex: 0 0 auto;
+  position: sticky;
+  top: 0;
+  z-index: 2;
   height: 26px;
-  padding: 0 4px;
   background: var(--bg-elevated);
-  border: 1px solid var(--border-color);
-  border-bottom: 0;
+  border-bottom: 1px solid var(--border-color);
   color: var(--text-muted);
   font-size: 11px;
   font-weight: 600;
@@ -634,26 +636,68 @@
   letter-spacing: 0.04em;
 }
 
-.macro-table-head > span {
+.macro-head-cell {
+  position: relative;
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  height: 100%;
+}
+
+.macro-head-cell.center {
+  justify-content: center;
+}
+
+.macro-head-label {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+  pointer-events: none;
+}
+
+.macro-col-resizer {
+  position: absolute;
+  top: 0;
+  right: -4px;
+  z-index: 1;
+  width: 8px;
+  height: 100%;
+  cursor: col-resize;
+  touch-action: none;
+}
+
+.macro-col-resizer::after {
+  content: "";
+  position: absolute;
+  top: 5px;
+  bottom: 5px;
+  left: 4px;
+  width: 1px;
+  background: var(--border-color);
+}
+
+.macro-col-resizer:hover::after,
+.macro-col-resizer.dragging::after {
+  background: var(--accent-primary);
 }
 
 .macro-table {
   flex: 1 1 auto;
   min-height: 0;
-  overflow-y: auto;
+  overflow: auto;
   background: var(--bg-tree);
   border: 1px solid var(--border-color);
 }
 
 .macro-row {
   height: 28px;
-  padding: 0 4px;
   border-bottom: 1px solid var(--border-color);
   color: var(--text-primary);
   cursor: default;
+}
+
+.macro-row:last-child {
+  border-bottom: 0;
 }
 
 .macro-row:nth-child(even) {
@@ -662,10 +706,6 @@
 
 .macro-row:hover {
   background: var(--bg-elevated);
-}
-
-.macro-row.selected {
-  background: var(--selection-bg);
 }
 
 .macro-row.disabled {
@@ -685,6 +725,15 @@
 .macro-row.state-cd {
   background: var(--status-warning-bg);
   color: var(--status-warning-fg);
+}
+
+.macro-row.selected,
+.macro-row.selected:hover,
+.macro-row.selected.state-run,
+.macro-row.selected.state-on,
+.macro-row.selected.state-cd {
+  background: var(--selection-bg);
+  color: var(--text-primary);
 }
 
 .macro-row.dragging {
@@ -855,12 +904,6 @@
 
 .timing-row .field .input {
   width: 100%;
-}
-
-.timing-row .checkbox {
-  margin-left: auto;
-  align-self: center;
-  white-space: nowrap;
 }
 
 .region-controls {

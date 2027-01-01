@@ -1,7 +1,7 @@
 // Detection & Target card: scan target, input method, region, confidence and
 // mode-specific fields (text target, preset delay) plus Test Match.
 
-import { button, cardTitle, el, iconButton, wrapSelect } from "../lib/dom";
+import { button, cardTitle, el, wrapSelect } from "../lib/dom";
 import { icon } from "../icons";
 import { inputMethodsFromStore } from "../lib/actions";
 import { parseNumber } from "../lib/format";
@@ -11,7 +11,6 @@ import {
   pickWindowFlow,
   refreshTargetOptions,
   refreshTargetStatus,
-  runHealthCheck,
   testMatchFlow,
 } from "../appOps";
 
@@ -145,6 +144,75 @@ export function mountDetectionCard(container: HTMLElement): void {
     ),
   );
 
+  const cooldownInput = el("input", {
+    type: "number",
+    class: "input input-sm",
+    min: 0,
+    step: 0.1,
+    ariaLabel: "Cooldown (s)",
+    title: "Minimum time between two successful runs",
+    on: {
+      change: () => {
+        if (updating) {
+          return;
+        }
+        const macro = currentMacro();
+        if (!macro) {
+          return;
+        }
+        const parsed = parseNumber(cooldownInput.value);
+        if (parsed === null) {
+          sync();
+          return;
+        }
+        macro.trigger.cooldown_seconds = Math.max(0, parsed);
+        markMacroEdited(["macro", "table"]);
+      },
+    },
+  });
+  const loopDelayInput = el("input", {
+    type: "number",
+    class: "input input-sm",
+    min: 0,
+    step: 0.1,
+    ariaLabel: "Loop delay (s)",
+    title: "Pause between scan loops of the macro",
+    on: {
+      change: () => {
+        if (updating) {
+          return;
+        }
+        const macro = currentMacro();
+        if (!macro) {
+          return;
+        }
+        const parsed = parseNumber(loopDelayInput.value);
+        if (parsed === null) {
+          sync();
+          return;
+        }
+        macro.trigger.loop_delay = Math.max(0, parsed);
+        markMacroEdited(["macro", "table"]);
+      },
+    },
+  });
+  const timingRow = el(
+    "div",
+    { class: "timing-row" },
+    el(
+      "div",
+      { class: "field" },
+      el("span", { class: "field-label", text: "Cooldown (s):" }),
+      el("div", { class: "field-control" }, cooldownInput),
+    ),
+    el(
+      "div",
+      { class: "field" },
+      el("span", { class: "field-label", text: "Loop delay (s):" }),
+      el("div", { class: "field-control" }, loopDelayInput),
+    ),
+  );
+
   const testBtn = button(
     "Test Match",
     () => {
@@ -155,17 +223,7 @@ export function mountDetectionCard(container: HTMLElement): void {
 
   container.classList.add("card");
   container.replaceChildren(
-    cardTitle(
-      "Detection & Target",
-      iconButton(
-        "activity",
-        "Health Check",
-        () => {
-          void runHealthCheck();
-        },
-        { class: "icon-btn-sm icon-btn-ghost", title: "Health Check", ariaLabel: "Health Check" },
-      ),
-    ),
+    cardTitle("Detection & Target"),
     el(
       "div",
       { class: "field" },
@@ -188,6 +246,7 @@ export function mountDetectionCard(container: HTMLElement): void {
     el("div", { class: "divider", role: "separator" }),
     textRow,
     delayRow,
+    timingRow,
     el("div", { class: "row" }, testBtn),
   );
 
@@ -246,6 +305,8 @@ export function mountDetectionCard(container: HTMLElement): void {
         inputSelect.disabled = true;
         textRow.classList.add("hidden");
         delayRow.classList.add("hidden");
+        cooldownInput.disabled = true;
+        loopDelayInput.disabled = true;
         testBtn.disabled = true;
         statusBadge.className = "target-status unknown";
         statusBadge.replaceChildren(el("span", { text: "" }));
@@ -255,6 +316,8 @@ export function mountDetectionCard(container: HTMLElement): void {
       boundMacroName = macro.name;
       targetSelect.disabled = false;
       inputSelect.disabled = false;
+      cooldownInput.disabled = false;
+      loopDelayInput.disabled = false;
       testBtn.disabled = false;
       targetSelect.value = macro.trigger.target_window;
       inputSelect.value = macro.trigger.input_method;
@@ -270,6 +333,12 @@ export function mountDetectionCard(container: HTMLElement): void {
       }
       if (document.activeElement !== delayInput) {
         delayInput.value = String(macro.trigger.delay_seconds);
+      }
+      if (document.activeElement !== cooldownInput) {
+        cooldownInput.value = String(macro.trigger.cooldown_seconds);
+      }
+      if (document.activeElement !== loopDelayInput) {
+        loopDelayInput.value = String(macro.trigger.loop_delay);
       }
 
       if (macroChanged) {

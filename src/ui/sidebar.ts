@@ -15,8 +15,6 @@ import {
 import { mountProfileBar } from "./profileBar";
 import { mountMacroTable } from "./macroTable";
 
-const HEAD_CELLS = ["On", "State", "Macro Name", "Hotkey", "Last Run", "Mode"];
-
 export function mountSidebar(container: HTMLElement): void {
   const profileHost = el("div", { class: "profile-host" });
   const tableHost = el("div", { class: "macro-table-host" });
@@ -73,23 +71,13 @@ export function mountSidebar(container: HTMLElement): void {
       { iconName: "save", class: "btn-sm" },
     ),
   );
-  const tableHead = el(
-    "div",
-    { class: "macro-table-head", role: "row" },
-    ...HEAD_CELLS.map((label, index) =>
-      el("span", {
-        text: label,
-        class: index === 0 || index === 1 || index === 3 || index === 4 ? "center" : "",
-      }),
-    ),
-  );
   const footer = el("div", { class: "sidebar-footer" }, startAllBtn, stopAllBtn, pauseBtn);
 
   container.classList.add("sidebar");
   setChildren(
     container,
     el("div", { class: "sidebar-top" }, profileHost, toolbar),
-    el("div", { class: "sidebar-table-wrap" }, tableHead, tableHost),
+    el("div", { class: "sidebar-table-wrap" }, tableHost),
     footer,
   );
 

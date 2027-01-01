@@ -148,58 +148,6 @@ export function mountPreviewTimingCard(container: HTMLElement): void {
     confField,
   );
 
-  const cooldownInput = el("input", {
-    type: "number",
-    class: "input input-sm",
-    min: 0,
-    step: 0.1,
-    ariaLabel: "Cooldown (s)",
-    title: "Minimum time between two successful runs",
-    on: {
-      change: () => {
-        if (updating) {
-          return;
-        }
-        const macro = currentMacro();
-        if (!macro) {
-          return;
-        }
-        const parsed = parseNumber(cooldownInput.value);
-        if (parsed === null) {
-          sync();
-          return;
-        }
-        macro.trigger.cooldown_seconds = Math.max(0, parsed);
-        markMacroEdited(["macro", "table"]);
-      },
-    },
-  });
-  const loopDelayInput = el("input", {
-    type: "number",
-    class: "input input-sm",
-    min: 0,
-    step: 0.1,
-    ariaLabel: "Loop delay (s)",
-    title: "Pause between scan loops of the macro",
-    on: {
-      change: () => {
-        if (updating) {
-          return;
-        }
-        const macro = currentMacro();
-        if (!macro) {
-          return;
-        }
-        const parsed = parseNumber(loopDelayInput.value);
-        if (parsed === null) {
-          sync();
-          return;
-        }
-        macro.trigger.loop_delay = Math.max(0, parsed);
-        markMacroEdited(["macro", "table"]);
-      },
-    },
-  });
   const loopCheck = checkbox(
     "Loop continuously",
     true,
@@ -230,24 +178,7 @@ export function mountPreviewTimingCard(container: HTMLElement): void {
     cardTitle("Template Preview & Timing"),
     previewRow,
     regionRow,
-    el(
-      "div",
-      { class: "timing-row" },
-      el(
-        "div",
-        { class: "field" },
-        el("span", { class: "field-label", text: "Cooldown (s):" }),
-        el("div", { class: "field-control" }, cooldownInput),
-      ),
-      el(
-        "div",
-        { class: "field" },
-        el("span", { class: "field-label", text: "Loop delay (s):" }),
-        el("div", { class: "field-control" }, loopDelayInput),
-      ),
-      loopCheck,
-    ),
-    el("div", { class: "row" }, el("div", { class: "spacer" }), advancedBtn),
+    el("div", { class: "row" }, loopCheck, el("div", { class: "spacer" }), advancedBtn),
   );
 
   const showPreview = async (path: string, hasMacro: boolean) => {
@@ -309,21 +240,11 @@ export function mountPreviewTimingCard(container: HTMLElement): void {
         regionRow.classList.add("hidden");
         wholeScreen.classList.add("hidden");
         confField.classList.add("hidden");
-        cooldownInput.disabled = true;
-        loopDelayInput.disabled = true;
         advancedBtn.disabled = true;
         void showPreview("", false);
         return;
       }
-      cooldownInput.disabled = false;
-      loopDelayInput.disabled = false;
       advancedBtn.disabled = false;
-      if (document.activeElement !== cooldownInput) {
-        cooldownInput.value = String(macro.trigger.cooldown_seconds);
-      }
-      if (document.activeElement !== loopDelayInput) {
-        loopDelayInput.value = String(macro.trigger.loop_delay);
-      }
       const box = loopCheck.querySelector<HTMLInputElement>("input");
       if (box && document.activeElement !== box) {
         box.checked = macro.trigger.loop_enabled;
