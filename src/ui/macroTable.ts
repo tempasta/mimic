@@ -7,11 +7,19 @@ import { fmtLast } from "../lib/format";
 import { activeProfile, activeProfileName, state, subscribe, workerFor } from "../state";
 import type { Macro } from "../types";
 import {
+  commitMacroRename,
+  deleteMacroFlow,
+  duplicateMacroFlow,
   reorderMacrosFlow,
+  runOnceFlow,
   selectMacroFlow,
+  startMacroFlow,
+  stopMacroFlow,
   toggleMacroEnabled,
   toggleMacroFlow,
 } from "../appOps";
+import { contextMenuPoint, openContextMenu } from "./contextMenu";
+import { showPrompt } from "./dialogs/confirmDialog";
 
 const STATE_LABELS: Record<string, string> = {
   off: "OFF",
@@ -182,6 +190,127 @@ let draggingName: string | null = null;
 let dropTargetName: string | null = null;
 
 export function mountMacroTable(container: HTMLElement): void {
+  container.dataset.tour = "macro-table";
+
+  const ensureSelected = async (macroName: string): Promise<boolean> => {
+    const profile = activeProfile();
+    if (!profile?.macros.some((macro) => macro.name === macroName)) {
+      return false;
+    }
+    if (state.selectedMacroName !== macroName) {
+      await selectMacroFlow(macroName);
+    }
+    return true;
+  };
+
+  const renameMacroFromMenu = async (macro: Macro) => {
+    if (!(await ensureSelected(macro.name))) {
+      return;
+    }
+    const newName = await showPrompt({
+      title: "Rename Macro",
+      message: `Enter a new name for '${macro.name}':`,
+      label: "Macro name",
+      value: macro.name,
+      confirmLabel: "Rename",
+      validate: (value) => {
+        if (!value) {
+          return "Please enter a macro name.";
+        }
+        const profile = activeProfile();
+        if (
+          value !== macro.name &&
+          profile?.macros.some((item) => item.name === value)
+        ) {
+          return `A macro named '${value}' already exists.`;
+        }
+        return null;
+      },
+    });
+    if (!newName || newName === macro.name) {
+      return;
+    }
+    await commitMacroRename(macro.name, newName);
+  };
+
+  const duplicateMacroFromMenu = async (macro: Macro) => {
+    if (!(await ensureSelected(macro.name))) {
+      return;
+    }
+    await duplicateMacroFlow();
+  };
+
+  const deleteMacroFromMenu = async (macro: Macro) => {
+    if (!(await ensureSelected(macro.name))) {
+      return;
+    }
+    await deleteMacroFlow();
+  };
+
+  const openMacroMenu = (event: MouseEvent, macro: Macro, row: HTMLElement) => {
+    event.preventDefault();
+    event.stopPropagation();
+    if (!activeProfile()?.macros.some((item) => item.name === macro.name)) {
+      return;
+    }
+    void selectMacroFlow(macro.name);
+    const worker = workerFor(activeProfileName(), macro.name);
+    const running = Boolean(worker && worker.state !== "off");
+    const point = contextMenuPoint(event, row);
+    openContextMenu({
+      x: point.x,
+      y: point.y,
+      ariaLabel: `Actions for ${macro.name}`,
+      items: [
+        {
+          label: running ? "Stop Macro" : "Start Macro",
+          icon: running ? "square" : "play",
+          action: () => {
+            void (running ? stopMacroFlow(macro.name) : startMacroFlow(macro.name));
+          },
+        },
+        {
+          label: "Run Once",
+          icon: "skip-forward",
+          action: () => {
+            void runOnceFlow(macro.name);
+          },
+        },
+        { separator: true },
+        {
+          label: macro.enabled ? "Disable Macro" : "Enable Macro",
+          icon: macro.enabled ? "x" : "check",
+          action: () => {
+            void toggleMacroEnabled(macro);
+          },
+        },
+        { separator: true },
+        {
+          label: "Rename...",
+          icon: "pencil",
+          action: () => {
+            void renameMacroFromMenu(macro);
+          },
+        },
+        {
+          label: "Duplicate",
+          icon: "copy",
+          action: () => {
+            void duplicateMacroFromMenu(macro);
+          },
+        },
+        {
+          label: "Delete",
+          icon: "trash",
+          danger: true,
+          action: () => {
+            void deleteMacroFromMenu(macro);
+          },
+        },
+      ],
+    });
+  };
+
   const build = () => {
     const profile = activeProfile();
     const macros = profile?.macros ?? [];
@@ -324,6 +453,9 @@ export function mountMacroTable(container: HTMLElement): void {
         return;
       }
       void toggleMacroFlow(macro.name);
+    });
+    row.addEventListener("contextmenu", (event) => {
+      openMacroMenu(event, macro, row);
     });
 
     row.addEventListener("dragstart", (event) => {

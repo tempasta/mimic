@@ -6,6 +6,8 @@ import "./styles/base.css";
 import "./styles/layout.css";
 import "./styles/components.css";
 import "./styles/dialogs.css";
+import "./styles/notifications.css";
+import "./styles/help.css";
 
 import { listen } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
@@ -45,6 +47,7 @@ import { mountDetectionCard } from "./ui/detectionCard";
 import { mountPreviewTimingCard } from "./ui/previewTimingCard";
 import { mountActionsPanel } from "./ui/actionsPanel";
 import { mountConsolePanel } from "./ui/consolePanel";
+import { maybeStartTour } from "./ui/tour";
 import type {
   AppCloseRequestedEvent,
   AppSettings,
@@ -324,12 +327,58 @@ function startPolling(): void {
   }, 250);
 }
 
+function isEditableContextTarget(target: Element): boolean {
+  const editable = target.closest("input, textarea, [contenteditable='true'], [contenteditable='']");
+  if (!editable) {
+    return false;
+  }
+  if (editable instanceof HTMLInputElement) {
+    const type = editable.type.toLowerCase();
+    return ![
+      "checkbox",
+      "radio",
+      "button",
+      "submit",
+      "reset",
+      "range",
+      "color",
+      "file",
+      "hidden",
+    ].includes(type);
+  }
+  return true;
+}
+
+function wireContextMenuSuppression(): void {
+  document.addEventListener("contextmenu", (event) => {
+    if (event.defaultPrevented) {
+      return;
+    }
+    const target = event.target;
+    if (!(target instanceof Element)) {
+      event.preventDefault();
+      return;
+    }
+    if (isEditableContextTarget(target)) {
+      return;
+    }
+    if (target.closest(".selectable, .log-output, .code-area")) {
+      const selection = window.getSelection()?.toString() ?? "";
+      if (selection.length > 0) {
+        return;
+      }
+    }
+    event.preventDefault();
+  });
+}
+
 async function boot(): Promise<void> {
   const root = document.getElementById("app");
   if (!root) {
     return;
   }
   buildShell(root);
+  wireContextMenuSuppression();
   wireEvents();
   wireWindowClose();
   wireShortcuts();
@@ -345,6 +394,7 @@ async function boot(): Promise<void> {
     await showMessage("Startup Failed", errorMessage(error), "error");
   }
   startPolling();
+  maybeStartTour();
 }
 
 void boot();

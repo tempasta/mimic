@@ -1163,31 +1163,6 @@
   text-align: center;
 }
 
-/* ---------------------------------------------------------------- Toasts */
-.toast {
-  pointer-events: auto;
-  max-width: 380px;
-  padding: 8px 10px;
-  background: var(--bg-elevated);
-  border: 1px solid var(--border-color);
-  border-left: 3px solid var(--accent-primary);
-  color: var(--text-primary);
-  font-size: 12px;
-  box-shadow: none;
-}
-
-.toast-error {
-  border-left-color: var(--status-danger);
-}
-
-.toast-warning {
-  border-left-color: var(--status-warning);
-}
-
-.toast-success {
-  border-left-color: var(--status-active);
-}
-
 /* ---------------------------------------------------------- Hotkey recorder */
 .hotkey-recorder {
   display: flex;

@@ -13,8 +13,10 @@ import {
   pasteActionFlow,
   removeActionFlow,
 } from "../appOps";
+import { contextMenuPoint, openContextMenu } from "./contextMenu";
 
 export function mountActionsPanel(container: HTMLElement): void {
+  container.dataset.tour = "actions-panel";
   const list = el("div", {
     class: "actions-list",
     role: "listbox",
@@ -191,6 +193,75 @@ export function mountActionsPanel(container: HTMLElement): void {
         el("span", { class: "action-sep", text: "|" }),
         el("span", { class: "action-summary", text: actionSummary(action) }),
       );
+      row.addEventListener("contextmenu", (event) => {
+        event.preventDefault();
+        event.stopPropagation();
+        const point = contextMenuPoint(event, row);
+        setSelectedActionIndex(index);
+        openContextMenu({
+          x: point.x,
+          y: point.y,
+          ariaLabel: `Actions for step ${index + 1}`,
+          items: [
+            {
+              label: "Edit Action",
+              icon: "pencil",
+              action: () => {
+                void editActionFlow(index);
+              },
+            },
+            {
+              label: "Duplicate",
+              icon: "copy",
+              action: () => {
+                void duplicateActionFlow(index);
+              },
+            },
+            {
+              label: "Move Up",
+              icon: "arrow-up",
+              disabled: index === 0,
+              action: () => {
+                void moveActionFlow(index, -1);
+              },
+            },
+            {
+              label: "Move Down",
+              icon: "arrow-down",
+              disabled: index === actions.length - 1,
+              action: () => {
+                void moveActionFlow(index, 1);
+              },
+            },
+            { separator: true },
+            {
+              label: "Copy",
+              icon: "clipboard",
+              action: () => {
+                copyActionFlow(index);
+              },
+            },
+            {
+              label: "Paste After",
+              icon: "clipboard-paste",
+              disabled: !state.clipboardAction,
+              action: () => {
+                setSelectedActionIndex(index);
+                void pasteActionFlow();
+              },
+            },
+            { separator: true },
+            {
+              label: "Delete",
+              icon: "trash",
+              danger: true,
+              action: () => {
+                void removeActionFlow(index);
+              },
+            },
+          ],
+        });
+      });
       list.appendChild(row);
     });
   };

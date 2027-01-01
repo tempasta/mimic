@@ -13,6 +13,7 @@ import {
   toggleMaximizeWindow,
   toggleVisualizer,
 } from "../appOps";
+import { openHelpDialog } from "./dialogs/helpDialog";
 
 export function mountTitlebar(container: HTMLElement): void {
   const render = () => {
@@ -23,7 +24,7 @@ export function mountTitlebar(container: HTMLElement): void {
       label: string,
       iconName: string,
       onClick: () => void,
-      extra: { active?: boolean; title?: string; disabled?: boolean } = {},
+      extra: { active?: boolean; title?: string; disabled?: boolean; tour?: string } = {},
     ) =>
       el(
         "button",
@@ -34,6 +35,7 @@ export function mountTitlebar(container: HTMLElement): void {
           ariaLabel: label,
           ariaPressed: extra.active,
           disabled: extra.disabled,
+          data: extra.tour ? { tour: extra.tour } : undefined,
           on: { click: onClick },
         },
         icon(iconName, 14),
@@ -82,6 +84,12 @@ export function mountTitlebar(container: HTMLElement): void {
           }, {
             active: state.visualizerEnabled,
             title: visualizerLabel,
+          }),
+          triggerButton("Help", "circle-help", () => {
+            openHelpDialog();
+          }, {
+            title: "Help and guides",
+            tour: "help-button",
           }),
         ),
         el("div", { class: "titlebar-spacer", attrs: { "data-tauri-drag-region": true } }),
