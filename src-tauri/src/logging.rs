@@ -1,4 +1,4 @@
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 
 use chrono::Local;
@@ -22,14 +22,14 @@ fn log_file_path() -> PathBuf {
     crate::paths::logs_dir().join("mimic.log")
 }
 
-fn rotate_log(path: &PathBuf) {
+fn rotate_log(path: &Path) {
     for index in (1..=BACKUP_COUNT).rev() {
         let backup = PathBuf::from(format!("{}.{}", path.display(), index));
         if index == BACKUP_COUNT {
             let _ = std::fs::remove_file(&backup);
         }
         let previous = if index == 1 {
-            path.clone()
+            path.to_path_buf()
         } else {
             PathBuf::from(format!("{}.{}", path.display(), index - 1))
         };

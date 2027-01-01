@@ -38,10 +38,8 @@ pub fn migrate_legacy_profile() -> Result<Option<Profile>> {
         let target = dest.join(paths::sanitize_filename(file_name));
         let source_size = std::fs::metadata(&source).map(|meta| meta.len()).ok();
         let target_size = std::fs::metadata(&target).map(|meta| meta.len()).ok();
-        if target_size != source_size {
-            if std::fs::copy(&source, &target).is_err() {
-                continue;
-            }
+        if target_size != source_size && std::fs::copy(&source, &target).is_err() {
+            continue;
         }
         macro_def.trigger.template_path = paths::rel_path(&target);
     }

@@ -381,7 +381,7 @@ pub fn apply_decoded_import(
             .profiles
             .iter()
             .position(|profile| profile.name == state.active_profile)
-            .or_else(|| {
+            .or({
                 if state.profiles.is_empty() {
                     None
                 } else {

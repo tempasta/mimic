@@ -162,9 +162,7 @@ pub fn rename_profile(stats: &mut StatsFile, old: &str, new: &str) {
     };
     if let Some(target) = stats.get_mut(new) {
         for (macro_name, entry) in moved {
-            if !target.contains_key(&macro_name) {
-                target.insert(macro_name, entry);
-            }
+            target.entry(macro_name).or_insert(entry);
         }
     } else {
         stats.insert(new.to_string(), moved);

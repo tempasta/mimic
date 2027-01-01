@@ -197,9 +197,11 @@ mod tests {
     #[test]
     fn stored_values_override_defaults_and_unknown_keys_survive() {
         let _env = paths::test_data_dir();
-        let mut settings = AppSettings::default();
-        settings.geometry = "800x600".to_string();
-        settings.capture_interval = 0.2;
+        let mut settings = AppSettings {
+            geometry: "800x600".to_string(),
+            capture_interval: 0.2,
+            ..AppSettings::default()
+        };
         settings
             .extra
             .insert("custom_flag".to_string(), serde_json::json!(true));

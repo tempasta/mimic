@@ -34,5 +34,11 @@ pub fn save_log(state: State<'_, AppState>, path: String) -> CmdResult<()> {
         .map(|entry| entry.line)
         .collect::<Vec<_>>()
         .join("\n");
-    std::fs::write(path, lines).map_err(ApiError::from)
+    std::fs::write(&path, lines).map_err(ApiError::from)?;
+    let basename = std::path::Path::new(&path)
+        .file_name()
+        .and_then(|name| name.to_str())
+        .unwrap_or(path.as_str());
+    crate::logging::log(&state, format!("Saved log to {basename}."), None);
+    Ok(())
 }

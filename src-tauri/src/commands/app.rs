@@ -11,6 +11,11 @@ use crate::models::theme::ThemeDefinition;
 
 #[tauri::command(rename_all = "snake_case")]
 pub fn get_bootstrap_state(state: State<'_, AppState>) -> CmdResult<BootstrapState> {
+    if let Ok(handle) = state.app_handle.lock() {
+        if let Some(app) = handle.clone() {
+            crate::storage::recovery::start_autosave(app);
+        }
+    }
     let state_file = state
         .state
         .lock()
@@ -84,26 +89,25 @@ pub fn get_settings(state: State<'_, AppState>) -> CmdResult<AppSettings> {
 pub fn update_settings(
     state: State<'_, AppState>,
     app: AppHandle,
-    settings: AppSettings,
+    mut settings: AppSettings,
 ) -> CmdResult<AppSettings> {
-    let updated = settings.clone();
+    crate::storage::settings_store::normalize_settings(&mut settings);
+    crate::storage::settings_store::save_settings(&settings).map_err(ApiError::from)?;
     *state
         .settings
         .lock()
-        .map_err(|_| ApiError::other("settings lock poisoned"))? = settings;
-    let theme = crate::models::theme::get_theme(
-        &state
-            .settings
-            .lock()
-            .map_err(|_| ApiError::other("settings lock poisoned"))?
-            .theme,
-    );
+        .map_err(|_| ApiError::other("settings lock poisoned"))? = settings.clone();
+    let theme = crate::models::theme::get_theme(&settings.theme);
     if let Ok(mut active) = state.active_theme.lock() {
         *active = theme.clone();
     }
-    let _ = app.emit("settings-changed", &updated);
+    // PORT NOTE: Python applies capture options and refreshes hotkeys through
+    // the Tk app object. Capture reads settings live and the hotkey track
+    // listens for settings-changed, so this command only persists and emits.
+    let _ = app.emit("settings-changed", &settings);
     let _ = app.emit("theme-changed", &theme);
-    Ok(updated)
+    crate::logging::log(&state, "App settings updated.", None);
+    Ok(settings)
 }
 
 #[tauri::command(rename_all = "snake_case")]
@@ -179,7 +183,7 @@ pub fn request_close(state: State<'_, AppState>, app: AppHandle) -> CmdResult<()
     if dirty {
         let _ = app.emit("app-close-requested", serde_json::json!({ "dirty": true }));
     } else {
-        app.exit(0);
+        shutdown(&state, &app);
     }
     Ok(())
 }
@@ -192,14 +196,28 @@ pub fn resolve_close(
 ) -> CmdResult<()> {
     match action {
         CloseAction::Save => {
-            let _ = crate::commands::macros::save_all(state.clone())?;
-            app.exit(0);
+            crate::commands::macros::save_all_state(&state)?;
+            shutdown(&state, &app);
         }
         CloseAction::Discard => {
             let _ = crate::storage::recovery::clear_recovery();
-            app.exit(0);
+            state.recovery_available.store(false, Ordering::SeqCst);
+            shutdown(&state, &app);
         }
         CloseAction::Cancel => {}
     }
     Ok(())
+}
+
+fn shutdown(state: &AppState, app: &AppHandle) {
+    state.hotkeys.stop();
+    state.runner.stop_all();
+    state.capture.stop_all();
+    if let Ok(stats) = state.stats.lock() {
+        let _ = crate::storage::stats_store::save_stats(&stats);
+    }
+    if let Ok(settings) = state.settings.lock() {
+        let _ = crate::storage::settings_store::save_settings(&settings);
+    }
+    app.exit(0);
 }
