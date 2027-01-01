@@ -1,0 +1,120 @@
+/* Overlay window styles (region, point, window pickers and scan visualizer).
+ * Flat, sharp-edged and themed through CSS variables only. */
+
+html,
+body.overlay-body {
+  margin: 0;
+  padding: 0;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background: transparent;
+  color: var(--text-primary);
+  font-family: "Segoe UI", sans-serif;
+  font-size: 13px;
+  user-select: none;
+  cursor: default;
+}
+
+#overlay-root {
+  position: relative;
+  width: 100%;
+  height: 100%;
+}
+
+.overlay-dim {
+  position: absolute;
+  inset: 0;
+  background: var(--bg-base);
+  opacity: 0.35;
+  pointer-events: none;
+}
+
+.overlay-picker {
+  position: absolute;
+  inset: 0;
+  cursor: crosshair;
+}
+
+.overlay-hint {
+  position: absolute;
+  top: 16px;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 6px 10px;
+  background: var(--bg-elevated);
+  border: 1px solid var(--border-color);
+  color: var(--text-primary);
+  font-size: 12px;
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+.overlay-selection {
+  position: absolute;
+  border: 1px solid var(--accent-primary);
+  background: transparent;
+  pointer-events: none;
+}
+
+.overlay-selection-label {
+  position: absolute;
+  left: 0;
+  top: -22px;
+  padding: 2px 5px;
+  background: var(--bg-elevated);
+  border: 1px solid var(--border-color);
+  color: var(--text-primary);
+  font-family: "Consolas", monospace;
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.overlay-crosshair-v,
+.overlay-crosshair-h {
+  position: absolute;
+  background: var(--accent-primary);
+  pointer-events: none;
+}
+
+.overlay-crosshair-v {
+  top: 0;
+  bottom: 0;
+  width: 1px;
+}
+
+.overlay-crosshair-h {
+  left: 0;
+  right: 0;
+  height: 1px;
+}
+
+.overlay-cursor-label {
+  position: absolute;
+  padding: 2px 5px;
+  background: var(--bg-elevated);
+  border: 1px solid var(--border-color);
+  color: var(--text-primary);
+  font-family: "Consolas", monospace;
+  font-size: 12px;
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+.overlay-visualizer {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  background: transparent;
+}
+
+body.overlay-visualizer-mode {
+  cursor: default;
+  pointer-events: none;
+}
+
+body.overlay-visualizer-mode #overlay-root {
+  pointer-events: none;
+}
