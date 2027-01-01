@@ -179,7 +179,7 @@
 .dialog-table td.num,
 .dialog-table th.num {
   text-align: right;
-  font-family: "Consolas", monospace;
+  font-family: var(--editor-font);
 }
 
 .dialog-table-wrap {
@@ -198,7 +198,7 @@
 .dialog-textarea {
   width: 100%;
   min-height: 120px;
-  font-family: "Consolas", monospace;
+  font-family: var(--editor-font);
   font-size: 12px;
 }
 
@@ -350,7 +350,7 @@
   align-items: center;
   gap: 6px;
   font-size: 12px;
-  font-family: "Consolas", monospace;
+  font-family: var(--editor-font);
   color: var(--text-primary);
 }
 

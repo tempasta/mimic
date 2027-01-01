@@ -4,6 +4,34 @@ use serde::{Deserialize, Serialize};
 
 use crate::models::constants::THEME_NAMES;
 
+// PORT NOTE: Catppuccin accent overrides are applied by the frontend on top of
+// the base Catppuccin palettes. Rust only validates the persisted accent name.
+pub const CATPPUCCIN_ACCENT_NAMES: &[&str] = &[
+    "rosewater",
+    "flamingo",
+    "pink",
+    "mauve",
+    "red",
+    "maroon",
+    "peach",
+    "yellow",
+    "green",
+    "teal",
+    "sky",
+    "sapphire",
+    "blue",
+    "lavender",
+];
+
+pub fn normalize_catppuccin_accent(value: &str) -> String {
+    let lower = value.trim().to_lowercase();
+    if CATPPUCCIN_ACCENT_NAMES.contains(&lower.as_str()) {
+        lower
+    } else {
+        "blue".to_string()
+    }
+}
+
 pub const THEME_TOKEN_KEYS: &[&str] = &[
     "--bg-base",
     "--bg-panel",
@@ -268,5 +296,14 @@ mod tests {
         let theme = get_theme("Does Not Exist");
         assert_eq!(theme.name, "Default (Mimic)");
         assert_eq!(theme.tokens, default_theme().tokens);
+    }
+
+    #[test]
+    fn catppuccin_accents_are_validated_and_default_to_blue() {
+        assert_eq!(CATPPUCCIN_ACCENT_NAMES.len(), 14);
+        assert_eq!(normalize_catppuccin_accent(" RoseWater "), "rosewater");
+        assert_eq!(normalize_catppuccin_accent("lavender"), "lavender");
+        assert_eq!(normalize_catppuccin_accent(""), "blue");
+        assert_eq!(normalize_catppuccin_accent("not-an-accent"), "blue");
     }
 }

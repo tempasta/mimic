@@ -1,5 +1,10 @@
 /* Reset, typography, scrollbars and global rules. No literal colors. */
 
+:root {
+  --ui-font: "Segoe UI", sans-serif;
+  --editor-font: "Consolas", monospace;
+}
+
 *,
 *::before,
 *::after {
@@ -16,7 +21,7 @@ body {
   overflow: hidden;
   background: var(--bg-base);
   color: var(--text-primary);
-  font-family: "Segoe UI", sans-serif;
+  font-family: var(--ui-font);
   font-size: 13px;
   line-height: 1.4;
   -webkit-font-smoothing: antialiased;
@@ -82,7 +87,7 @@ textarea:disabled {
 }
 
 .mono {
-  font-family: "Consolas", monospace;
+  font-family: var(--editor-font);
 }
 
 .muted {

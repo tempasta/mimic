@@ -337,7 +337,7 @@
 
 .input-mono,
 .textarea-mono {
-  font-family: "Consolas", monospace;
+  font-family: var(--editor-font);
 }
 
 .field {
@@ -963,7 +963,7 @@
 .action-index {
   flex: 0 0 24px;
   color: var(--text-muted);
-  font-family: "Consolas", monospace;
+  font-family: var(--editor-font);
   font-size: 12px;
   text-align: right;
 }
@@ -1062,7 +1062,7 @@
   min-height: 0;
   overflow-y: auto;
   padding: 6px 8px;
-  font-family: "Consolas", monospace;
+  font-family: var(--editor-font);
   font-size: 12px;
   line-height: 1.45;
   color: var(--text-primary);
@@ -1186,4 +1186,79 @@
 
 .toast-success {
   border-left-color: var(--status-active);
+}
+
+/* ---------------------------------------------------------- Hotkey recorder */
+.hotkey-recorder {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.field-control > .hotkey-recorder {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.hotkey-recorder-row {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+}
+
+.hotkey-recorder-input {
+  flex: 1 1 auto;
+  min-width: 0;
+  font-family: var(--editor-font);
+  cursor: pointer;
+}
+
+.hotkey-recorder.recording .hotkey-recorder-input {
+  border-color: var(--accent-primary);
+  background: var(--bg-elevated);
+  color: var(--accent-soft);
+}
+
+.hotkey-recorder-status {
+  min-height: 14px;
+  color: var(--text-muted);
+  font-size: 11px;
+}
+
+.hotkey-recorder.invalid .hotkey-recorder-input {
+  border-color: var(--status-danger);
+}
+
+.hotkey-recorder.invalid .hotkey-recorder-status {
+  color: var(--status-danger);
+}
+
+/* ------------------------------------------------------- Settings sections */
+.settings-section {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-top: 10px;
+  border-top: 1px solid var(--border-color);
+}
+
+.settings-section:first-child {
+  padding-top: 0;
+  border-top: 0;
+}
+
+.settings-section-title {
+  color: var(--text-primary);
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.settings-section-hint {
+  color: var(--text-muted);
+  font-size: 11px;
 }

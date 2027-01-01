@@ -1,6 +1,10 @@
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
+pub const DEFAULT_UI_FONT: &str = "Segoe UI";
+pub const DEFAULT_EDITOR_FONT: &str = "Consolas";
+pub const DEFAULT_CATPPUCCIN_ACCENT: &str = "blue";
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(default)]
 pub struct AppSettings {
@@ -17,6 +21,11 @@ pub struct AppSettings {
     pub confirm_delete: bool,
     pub max_log_entries: u32,
     pub theme: String,
+    // PORT NOTE: The font and Catppuccin accent fields are v2 additions. Old
+    // settings.json files without them load through the defaults below.
+    pub ui_font: String,
+    pub editor_font: String,
+    pub catppuccin_accent: String,
     #[serde(flatten)]
     pub extra: Map<String, Value>,
 }
@@ -37,6 +46,9 @@ impl Default for AppSettings {
             confirm_delete: true,
             max_log_entries: 3000,
             theme: "Default (Mimic)".to_string(),
+            ui_font: DEFAULT_UI_FONT.to_string(),
+            editor_font: DEFAULT_EDITOR_FONT.to_string(),
+            catppuccin_accent: DEFAULT_CATPPUCCIN_ACCENT.to_string(),
             extra: Map::new(),
         }
     }

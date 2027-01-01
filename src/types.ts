@@ -74,6 +74,11 @@ export interface AppSettings {
   confirm_delete: boolean;
   max_log_entries: number;
   theme: string;
+  // Added in v2. Optional here so older callers that omit them still compile;
+  // the Rust backend always serializes all three fields.
+  ui_font?: string;
+  editor_font?: string;
+  catppuccin_accent?: string;
   [extra: string]: unknown;
 }
 

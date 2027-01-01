@@ -3,10 +3,24 @@ use std::collections::BTreeMap;
 use anyhow::{Context, Result};
 use serde_json::Value;
 
-use crate::models::settings::AppSettings;
+use crate::models::settings::{AppSettings, DEFAULT_EDITOR_FONT, DEFAULT_UI_FONT};
 use crate::paths;
 
+const MAX_FONT_NAME_LEN: usize = 120;
+
+fn normalize_font(value: &str, default: &str) -> String {
+    let trimmed = value.trim();
+    if trimmed.is_empty() {
+        return default.to_string();
+    }
+    trimmed.chars().take(MAX_FONT_NAME_LEN).collect()
+}
+
 pub fn normalize_settings(settings: &mut AppSettings) {
+    settings.ui_font = normalize_font(&settings.ui_font, DEFAULT_UI_FONT);
+    settings.editor_font = normalize_font(&settings.editor_font, DEFAULT_EDITOR_FONT);
+    settings.catppuccin_accent =
+        crate::models::theme::normalize_catppuccin_accent(&settings.catppuccin_accent);
     if settings.autosave_seconds < 5 {
         settings.autosave_seconds = 5;
     }
@@ -155,6 +169,21 @@ pub fn load_settings() -> Result<AppSettings> {
                     settings.theme = text.clone();
                 }
             }
+            "ui_font" => {
+                if let Value::String(text) = value {
+                    settings.ui_font = text.clone();
+                }
+            }
+            "editor_font" => {
+                if let Value::String(text) = value {
+                    settings.editor_font = text.clone();
+                }
+            }
+            "catppuccin_accent" => {
+                if let Value::String(text) = value {
+                    settings.catppuccin_accent = text.clone();
+                }
+            }
             _ => {
                 extra.insert(key.clone(), value.clone());
             }
@@ -192,6 +221,12 @@ mod tests {
         assert_eq!(loaded.capture_interval, defaults.capture_interval);
         assert_eq!(loaded.default_confidence, defaults.default_confidence);
         assert_eq!(loaded.theme, defaults.theme);
+        assert_eq!(loaded.ui_font, defaults.ui_font);
+        assert_eq!(loaded.editor_font, defaults.editor_font);
+        assert_eq!(loaded.catppuccin_accent, defaults.catppuccin_accent);
+        assert_eq!(loaded.ui_font, "Segoe UI");
+        assert_eq!(loaded.editor_font, "Consolas");
+        assert_eq!(loaded.catppuccin_accent, "blue");
     }
 
     #[test]
@@ -238,6 +273,34 @@ mod tests {
         assert!(!loaded.grayscale_matching);
         assert!(loaded.multi_scale_matching);
         assert_eq!(loaded.default_confidence, 0.85);
+        assert_eq!(loaded.ui_font, "Segoe UI");
+        assert_eq!(loaded.editor_font, "Consolas");
+        assert_eq!(loaded.catppuccin_accent, "blue");
+    }
+
+    #[test]
+    fn fonts_and_catppuccin_accent_round_trip_and_normalize() {
+        let _env = paths::test_data_dir();
+        let mut settings = AppSettings {
+            ui_font: "  Inter  ".to_string(),
+            editor_font: "Cascadia Mono".to_string(),
+            catppuccin_accent: "Mauve".to_string(),
+            ..AppSettings::default()
+        };
+        save_settings(&settings).expect("save");
+        let loaded = load_settings().expect("load");
+        assert_eq!(loaded.ui_font, "Inter");
+        assert_eq!(loaded.editor_font, "Cascadia Mono");
+        assert_eq!(loaded.catppuccin_accent, "mauve");
+
+        settings.ui_font = "   ".to_string();
+        settings.editor_font = String::new();
+        settings.catppuccin_accent = "not-a-color".to_string();
+        save_settings(&settings).expect("save");
+        let loaded = load_settings().expect("load");
+        assert_eq!(loaded.ui_font, "Segoe UI");
+        assert_eq!(loaded.editor_font, "Consolas");
+        assert_eq!(loaded.catppuccin_accent, "blue");
     }
 
     #[test]

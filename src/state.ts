@@ -67,6 +67,9 @@ export function defaultSettings(): AppSettings {
     confirm_delete: true,
     max_log_entries: 3000,
     theme: DEFAULT_THEME_NAME,
+    ui_font: "Segoe UI",
+    editor_font: "Consolas",
+    catppuccin_accent: "blue",
   };
 }
 

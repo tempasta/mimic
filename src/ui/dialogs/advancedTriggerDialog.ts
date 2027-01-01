@@ -2,7 +2,16 @@
 // templates, max cycles, stop minutes, action delay and macro hotkey.
 
 import { open } from "@tauri-apps/plugin-dialog";
-import { button, checkbox, el, field, selectControl, setChildren, wrapSelect } from "../../lib/dom";
+import {
+  button,
+  checkbox,
+  el,
+  field,
+  iconButton,
+  selectControl,
+  setChildren,
+  wrapSelect,
+} from "../../lib/dom";
 import { parseNumber } from "../../lib/format";
 import { triggerModesFromStore } from "../../lib/actions";
 import { state } from "../../state";
@@ -10,6 +19,314 @@ import * as api from "../../api";
 import { errorMessage } from "../../api";
 import type { AdvancedTriggerPatch, Macro } from "../../types";
 import { openModal } from "./modal";
+
+// Shared key-press hotkey recorder. Canonical strings match the backend
+// parser in src-tauri/src/runner/hotkeys.rs: lowercase modifiers sorted as
+// alt, ctrl, shift, win, followed by a lowercase key token.
+
+const CANONICAL_MODIFIER_ORDER = ["alt", "ctrl", "shift", "win"];
+
+const HOTKEY_SPECIAL_TOKENS: Record<string, string> = {
+  space: "space",
+  tab: "tab",
+  enter: "enter",
+  return: "enter",
+  esc: "esc",
+  escape: "esc",
+  backspace: "backspace",
+  delete: "delete",
+  insert: "insert",
+  home: "home",
+  end: "end",
+  pageup: "pageup",
+  pagedown: "pagedown",
+  up: "up",
+  down: "down",
+  left: "left",
+  right: "right",
+  pause: "pause",
+};
+
+const EVENT_KEY_TOKENS: Record<string, string> = {
+  " ": "space",
+  spacebar: "space",
+  tab: "tab",
+  enter: "enter",
+  backspace: "backspace",
+  delete: "delete",
+  insert: "insert",
+  home: "home",
+  end: "end",
+  pageup: "pageup",
+  pagedown: "pagedown",
+  arrowup: "up",
+  arrowdown: "down",
+  arrowleft: "left",
+  arrowright: "right",
+  pause: "pause",
+};
+
+const MODIFIER_EVENT_KEYS = new Set(["control", "alt", "shift", "meta", "os", "altgraph"]);
+const MODIFIER_LABELS: Record<string, string> = {
+  alt: "Alt",
+  ctrl: "Ctrl",
+  shift: "Shift",
+  win: "Win",
+};
+
+function isFunctionKey(token: string): boolean {
+  return /^f([1-9]|1[0-9]|2[0-4])$/.test(token);
+}
+
+export function normalizeHotkey(spec: string): string | null {
+  const parts = spec
+    .split("+")
+    .map((part) => part.trim().toLowerCase())
+    .filter((part) => part.length > 0);
+  if (parts.length === 0) {
+    return null;
+  }
+  const mods = new Set<string>();
+  let key: string | null = null;
+  for (const part of parts) {
+    if (part === "ctrl" || part === "control") {
+      mods.add("ctrl");
+    } else if (part === "alt" || part === "shift" || part === "win") {
+      mods.add(part);
+    } else if (HOTKEY_SPECIAL_TOKENS[part]) {
+      key = HOTKEY_SPECIAL_TOKENS[part];
+    } else if (isFunctionKey(part)) {
+      key = part;
+    } else if (/^[a-z0-9]$/.test(part)) {
+      key = part;
+    } else {
+      return null;
+    }
+  }
+  if (!key) {
+    return null;
+  }
+  const ordered = CANONICAL_MODIFIER_ORDER.filter((mod) => mods.has(mod));
+  return [...ordered, key].join("+");
+}
+
+function modifiersFromEvent(event: KeyboardEvent): string[] {
+  const active = new Set<string>();
+  if (event.altKey) {
+    active.add("alt");
+  }
+  if (event.ctrlKey) {
+    active.add("ctrl");
+  }
+  if (event.shiftKey) {
+    active.add("shift");
+  }
+  if (event.metaKey) {
+    active.add("win");
+  }
+  return CANONICAL_MODIFIER_ORDER.filter((mod) => active.has(mod));
+}
+
+function tokenFromEvent(event: KeyboardEvent): string | null {
+  const key = event.key;
+  if (!key) {
+    return null;
+  }
+  const lower = key.toLowerCase();
+  if (EVENT_KEY_TOKENS[lower]) {
+    return EVENT_KEY_TOKENS[lower];
+  }
+  if (isFunctionKey(lower)) {
+    return lower;
+  }
+  if (/^[a-z0-9]$/.test(lower)) {
+    return lower;
+  }
+  return null;
+}
+
+function describeCombo(mods: string[], key: string | null): string {
+  const parts = mods.map((mod) => MODIFIER_LABELS[mod] ?? mod);
+  if (key) {
+    parts.push(key.toUpperCase());
+  }
+  return parts.join(" + ");
+}
+
+export interface HotkeyRecorderOptions {
+  value: string;
+  ariaLabel: string;
+  id?: string;
+  placeholder?: string;
+  onChange?: (value: string) => void;
+}
+
+export interface HotkeyRecorder {
+  element: HTMLElement;
+  input: HTMLInputElement;
+  value: () => string;
+  setValue: (value: string) => void;
+  isRecording: () => boolean;
+  cancelRecording: () => void;
+  focus: () => void;
+}
+
+export function createHotkeyRecorder(options: HotkeyRecorderOptions): HotkeyRecorder {
+  const defaultPlaceholder = options.placeholder ?? "Click to record";
+  let current = normalizeHotkey(options.value) ?? options.value.trim();
+  let recording = false;
+  let clearButton: HTMLButtonElement | null = null;
+
+  const status = el("span", {
+    class: "hotkey-recorder-status",
+    attrs: { "aria-live": "polite" },
+  });
+  const input = el("input", {
+    type: "text",
+    id: options.id,
+    class: "input hotkey-recorder-input",
+    readOnly: true,
+    ariaLabel: options.ariaLabel,
+    placeholder: defaultPlaceholder,
+    attrs: {
+      "aria-description": "Click or focus, then press a key combination. Escape cancels.",
+    },
+  });
+  const element = el("div", { class: "hotkey-recorder" });
+
+  function updateClearState(): void {
+    if (clearButton) {
+      clearButton.disabled = current === "";
+    }
+  }
+
+  function showRecordedState(): void {
+    input.placeholder = defaultPlaceholder;
+    input.value = current;
+    const invalid = current !== "" && normalizeHotkey(current) === null;
+    element.classList.toggle("invalid", invalid);
+    updateClearState();
+  }
+
+  function stopRecording(): void {
+    recording = false;
+    element.classList.remove("recording");
+    showRecordedState();
+  }
+
+  function startRecording(): void {
+    if (recording) {
+      return;
+    }
+    recording = true;
+    element.classList.remove("invalid");
+    element.classList.add("recording");
+    input.value = "";
+    input.placeholder = "Press keys...";
+    status.textContent = "Recording. Hold modifiers and press a key. Esc cancels.";
+    updateClearState();
+  }
+
+  function cancelRecording(): void {
+    if (!recording) {
+      return;
+    }
+    stopRecording();
+    status.textContent = "Recording cancelled. Hotkey unchanged.";
+  }
+
+  function setValue(value: string): void {
+    const trimmed = value.trim();
+    current = normalizeHotkey(trimmed) ?? trimmed;
+    showRecordedState();
+    status.textContent =
+      current !== "" && normalizeHotkey(current) === null ? "Unsupported hotkey format." : "";
+    options.onChange?.(current);
+  }
+
+  clearButton = iconButton(
+    "x",
+    "Clear hotkey",
+    () => {
+      stopRecording();
+      setValue("");
+    },
+    { size: 12, class: "icon-btn-sm icon-btn-ghost" },
+  );
+  const row = el("div", { class: "hotkey-recorder-row" }, input, clearButton);
+  element.appendChild(row);
+  element.appendChild(status);
+
+  input.addEventListener("focus", () => {
+    startRecording();
+  });
+  input.addEventListener("blur", () => {
+    if (recording) {
+      stopRecording();
+      status.textContent = "";
+    }
+  });
+  input.addEventListener("click", () => {
+    if (!recording) {
+      startRecording();
+    }
+  });
+  input.addEventListener("keydown", (event) => {
+    if (!recording) {
+      if (event.key === "Enter" || event.key === " " || event.key === "F2") {
+        event.preventDefault();
+        event.stopPropagation();
+        startRecording();
+      }
+      return;
+    }
+    event.preventDefault();
+    event.stopPropagation();
+    if (event.key === "Escape") {
+      cancelRecording();
+      return;
+    }
+    const mods = modifiersFromEvent(event);
+    const keyLower = event.key.toLowerCase();
+    if (MODIFIER_EVENT_KEYS.has(keyLower)) {
+      status.textContent =
+        mods.length > 0
+          ? `Recording: ${describeCombo(mods, null)} + ...`
+          : "Recording. Hold modifiers and press a key. Esc cancels.";
+      return;
+    }
+    const token = tokenFromEvent(event);
+    if (!token) {
+      status.textContent = "Unsupported key. Use letters, digits, F1-F24, or a named key.";
+      return;
+    }
+    const combo = [...mods, token].join("+");
+    current = combo;
+    recording = false;
+    element.classList.remove("recording");
+    element.classList.remove("invalid");
+    input.placeholder = defaultPlaceholder;
+    input.value = combo;
+    status.textContent = "";
+    updateClearState();
+    options.onChange?.(combo);
+  });
+
+  showRecordedState();
+  if (current !== "" && normalizeHotkey(current) === null) {
+    status.textContent = "Unsupported hotkey format.";
+  }
+
+  return {
+    element,
+    input,
+    value: () => current,
+    setValue,
+    isRecording: () => recording,
+    cancelRecording,
+    focus: () => input.focus(),
+  };
+}
 
 export function openAdvancedTriggerDialog(
   macro: Macro,
@@ -77,12 +394,11 @@ export function openAdvancedTriggerDialog(
       value: String(trigger.action_delay),
       ariaLabel: "Delay between actions (sec)",
     });
-    const hotkeyInput = el("input", {
-      type: "text",
-      class: "input",
+    const hotkeyRecorder = createHotkeyRecorder({
       value: macro.hotkey,
-      placeholder: "ctrl+shift+f8",
       ariaLabel: "Macro hotkey",
+      id: "advanced-macro-hotkey",
+      placeholder: "ctrl+shift+f8",
     });
 
     const renderExtras = () => {
@@ -223,7 +539,9 @@ export function openAdvancedTriggerDialog(
             field("Max cycles (0 = unlimited):", maxCyclesInput),
             field("Stop after minutes (0 = off):", stopMinutesInput),
             field("Delay between actions (sec):", actionDelayInput),
-            field("Macro hotkey (e.g. ctrl+shift+f8):", hotkeyInput),
+            field("Macro hotkey (e.g. ctrl+shift+f8):", hotkeyRecorder.element, {
+              labelFor: "advanced-macro-hotkey",
+            }),
           ),
           errorNode,
         ),
@@ -244,7 +562,13 @@ export function openAdvancedTriggerDialog(
         showError("Max cycles, stop minutes and action delay must be numbers.");
         return;
       }
-      const hotkey = hotkeyInput.value.trim();
+      const rawHotkey = hotkeyRecorder.value().trim();
+      const normalizedHotkey = rawHotkey ? normalizeHotkey(rawHotkey) : "";
+      if (rawHotkey && normalizedHotkey === null) {
+        showError("Invalid hotkey. Use combinations like ctrl+shift+f8.");
+        return;
+      }
+      const hotkey = normalizedHotkey ?? "";
       if (hotkey) {
         try {
           const valid = await api.validateHotkey(hotkey);
