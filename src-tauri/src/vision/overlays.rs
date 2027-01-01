@@ -99,6 +99,10 @@ pub fn create_overlay_window(
     }
     let [left, top, width, height] = targets::full_virtual_rect();
     let url = virtual_overlay_url(mode, request_id);
+    // PORT NOTE: the region picker paints a captured desktop screenshot as
+    // its own background, so it does not depend on transparent webview
+    // compositing. Point, window and visualizer overlays stay transparent.
+    let transparent = mode != "region";
     let builder = WebviewWindowBuilder::new(app, label, WebviewUrl::App(url.into()))
         .title("Mimic Overlay")
         .decorations(false)
@@ -106,9 +110,9 @@ pub fn create_overlay_window(
         .skip_taskbar(true)
         .shadow(false)
         .resizable(false)
-        .focused(false)
+        .focused(!click_through)
         .visible(false)
-        .transparent(true)
+        .transparent(transparent)
         .position(left as f64, top as f64)
         .inner_size(width as f64, height as f64);
     let window = builder.build().map_err(|error| error.to_string())?;

@@ -8,6 +8,8 @@ use std::sync::{Arc, Mutex};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
+use image::RgbImage;
+
 use crate::models::constants::FULL_MONITOR_TARGET;
 use crate::models::ipc::OverlayPayload;
 use crate::models::profile::Macro;
@@ -217,6 +219,7 @@ fn sleep_interruptible(seconds: f64, stop: &AtomicBool) {
 pub struct OverlayRegistry {
     pub next_id: u64,
     pending: HashMap<u64, Sender<OverlayPayload>>,
+    backgrounds: HashMap<u64, (Arc<RgbImage>, String)>,
 }
 
 impl Default for OverlayRegistry {
@@ -224,6 +227,7 @@ impl Default for OverlayRegistry {
         Self {
             next_id: 1,
             pending: HashMap::new(),
+            backgrounds: HashMap::new(),
         }
     }
 }
@@ -250,6 +254,24 @@ impl OverlayRegistry {
 
     pub fn pending_count(&self) -> usize {
         self.pending.len()
+    }
+
+    pub fn set_background(&mut self, request_id: u64, image: Arc<RgbImage>, data_url: String) {
+        self.backgrounds.insert(request_id, (image, data_url));
+    }
+
+    pub fn background(&self, request_id: u64) -> Option<String> {
+        self.backgrounds
+            .get(&request_id)
+            .map(|(_, data_url)| data_url.clone())
+    }
+
+    pub fn take_background(&mut self, request_id: u64) -> Option<Arc<RgbImage>> {
+        self.backgrounds.remove(&request_id).map(|(image, _)| image)
+    }
+
+    pub fn clear_background(&mut self, request_id: u64) {
+        self.backgrounds.remove(&request_id);
     }
 }
 

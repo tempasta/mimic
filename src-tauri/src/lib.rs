@@ -98,6 +98,7 @@ pub fn run() {
             commands::pick_point_interactive,
             commands::pick_region_interactive,
             commands::submit_overlay_result,
+            commands::get_overlay_background,
             commands::add_template_image,
             commands::read_template_preview,
             commands::set_scan_visualizer,

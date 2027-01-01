@@ -298,12 +298,18 @@ async fn run_picker(
     state: &State<'_, AppState>,
     app: &AppHandle,
     mode: &str,
-) -> CmdResult<Option<OverlayPayload>> {
+    background: Option<(Arc<RgbImage>, String)>,
+) -> CmdResult<(u64, Option<OverlayPayload>)> {
     let (request_id, receiver) = state
         .overlays
         .lock()
         .map_err(|_| ApiError::other("overlay lock poisoned"))?
         .register();
+    if let Some((image, data_url)) = background {
+        if let Ok(mut registry) = state.overlays.lock() {
+            registry.set_background(request_id, image, data_url);
+        }
+    }
     let label = format!("overlay-{mode}-{request_id}");
     if let Err(error) = overlays::create_overlay_window(app, &label, mode, Some(request_id), false)
     {
@@ -323,7 +329,7 @@ async fn run_picker(
     if let Ok(mut registry) = state.overlays.lock() {
         registry.cancel(request_id);
     }
-    Ok(payload.filter(|payload| !payload.cancelled))
+    Ok((request_id, payload.filter(|payload| !payload.cancelled)))
 }
 
 #[tauri::command(rename_all = "snake_case")]
@@ -332,7 +338,11 @@ pub async fn pick_window_interactive(
     app: AppHandle,
 ) -> CmdResult<Option<String>> {
     let _hider = overlays::MainWindowHider::new(&app);
-    let Some(payload) = run_picker(&state, &app, "window").await? else {
+    let (request_id, payload) = run_picker(&state, &app, "window", None).await?;
+    if let Ok(mut registry) = state.overlays.lock() {
+        registry.clear_background(request_id);
+    }
+    let Some(payload) = payload else {
         return Ok(None);
     };
     // PORT NOTE: give the destroyed overlay window time to leave the desktop
@@ -356,7 +366,11 @@ pub async fn pick_point_interactive(
     app: AppHandle,
 ) -> CmdResult<Option<[i32; 2]>> {
     let _hider = overlays::MainWindowHider::new(&app);
-    let Some(payload) = run_picker(&state, &app, "point").await? else {
+    let (request_id, payload) = run_picker(&state, &app, "point", None).await?;
+    if let Ok(mut registry) = state.overlays.lock() {
+        registry.clear_background(request_id);
+    }
+    let Some(payload) = payload else {
         return Ok(None);
     };
     Ok(Some([payload.x, payload.y]))
@@ -388,7 +402,28 @@ pub async fn pick_region_interactive(
 ) -> CmdResult<Option<RegionCaptureResult>> {
     let macro_def = find_macro(&state, &profile_name, &macro_name)?;
     let _hider = overlays::MainWindowHider::new(&app);
-    let Some(payload) = run_picker(&state, &app, "region").await? else {
+    // PORT NOTE: capture the virtual screen before opening the picker so the
+    // overlay can paint the frozen desktop as its background (like Python's
+    // ImageGrab snipper). This also makes the crop independent of transparent
+    // webview compositing.
+    let frame =
+        tauri::async_runtime::spawn_blocking(|| capture::capture_target(FULL_MONITOR_TARGET))
+            .await
+            .map_err(|error| ApiError::other(error.to_string()))?
+            .map_err(ApiError::other)?;
+    let data_url = encode_png_base64(&frame.image)
+        .ok_or_else(|| ApiError::other("Could not encode region picker background.".to_string()))?;
+    let (request_id, payload) = run_picker(
+        &state,
+        &app,
+        "region",
+        Some((Arc::clone(&frame.image), data_url)),
+    )
+    .await?;
+    if let Ok(mut registry) = state.overlays.lock() {
+        registry.take_background(request_id);
+    }
+    let Some(payload) = payload else {
         return Ok(None);
     };
     let width = payload.width.unwrap_or(0) as i32;
@@ -396,16 +431,6 @@ pub async fn pick_region_interactive(
     if width < 5 || height < 5 {
         return Ok(None);
     }
-    // PORT NOTE: the overlay page is transparent over the live desktop, so
-    // capture the virtual screen after it closes instead of freezing a
-    // screenshot up front. The main window and visualizer are still hidden.
-    let frame = tauri::async_runtime::spawn_blocking(|| {
-        std::thread::sleep(Duration::from_millis(80));
-        capture::capture_target(FULL_MONITOR_TARGET)
-    })
-    .await
-    .map_err(|error| ApiError::other(error.to_string()))?
-    .map_err(ApiError::other)?;
     let abs_rect = [payload.x, payload.y, width, height];
     let frame_rect = [
         abs_rect[0] - frame.origin[0],
@@ -554,6 +579,18 @@ pub fn submit_overlay_result(
 }
 
 #[tauri::command(rename_all = "snake_case")]
+pub fn get_overlay_background(
+    state: State<'_, AppState>,
+    request_id: u64,
+) -> CmdResult<Option<String>> {
+    let registry = state
+        .overlays
+        .lock()
+        .map_err(|_| ApiError::other("overlay lock poisoned"))?;
+    Ok(registry.background(request_id))
+}
+
+#[tauri::command(rename_all = "snake_case")]
 pub fn add_template_image(profile_name: String, source_path: String) -> CmdResult<String> {
     crate::storage::assets::add_template_image(&profile_name, &source_path).map_err(ApiError::from)
 }
@@ -593,7 +630,7 @@ pub fn read_template_preview(path: String) -> CmdResult<Option<String>> {
 }
 
 #[tauri::command(rename_all = "snake_case")]
-pub fn set_scan_visualizer(
+pub async fn set_scan_visualizer(
     state: State<'_, AppState>,
     app: AppHandle,
     enabled: bool,
@@ -620,8 +657,13 @@ pub fn set_scan_visualizer(
             },
         );
     } else {
-        visualizer::stop_visualizer();
-        overlays::close_overlay(&app, overlays::VISUALIZER_LABEL);
+        let app_stop = app.clone();
+        tauri::async_runtime::spawn_blocking(move || {
+            visualizer::stop_visualizer();
+            overlays::close_overlay(&app_stop, overlays::VISUALIZER_LABEL);
+        })
+        .await
+        .map_err(|error| ApiError::other(error.to_string()))?;
         let _ = app.emit(
             "visualizer-frames",
             VisualizerFrames {

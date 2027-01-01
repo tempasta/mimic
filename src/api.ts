@@ -205,6 +205,8 @@ export const pickRegionInteractive = (
   });
 export const submitOverlayResult = (requestId: number, payload: OverlayPayload) =>
   invokeCmd<void>("submit_overlay_result", { request_id: requestId, payload });
+export const getOverlayBackground = (requestId: number) =>
+  invokeCmd<string | null>("get_overlay_background", { request_id: requestId });
 export const addTemplateImage = (profileName: string, sourcePath: string) =>
   invokeCmd<string>("add_template_image", {
     profile_name: profileName,

@@ -19,9 +19,19 @@ const mode: OverlayMode = ["region", "point", "window", "visualizer"].includes(r
   : "region";
 const rawRequestId = params.get("request_id") ?? params.get("requestId");
 const requestId = Number(rawRequestId ?? "0");
+const originX = Number(params.get("origin_x") ?? "0") || 0;
+const originY = Number(params.get("origin_y") ?? "0") || 0;
 const root = document.getElementById("overlay-root") ?? document.body.appendChild(el("div", { id: "overlay-root" }));
 
 let submitted = false;
+
+function toScreenPoint(clientX: number, clientY: number): { x: number; y: number } {
+  const dpr = window.devicePixelRatio || 1;
+  return {
+    x: Math.round(originX + clientX * dpr),
+    y: Math.round(originY + clientY * dpr),
+  };
+}
 
 async function submit(payload: OverlayPayload): Promise<void> {
   if (submitted) {
@@ -50,6 +60,10 @@ function installEscape(kind: string): void {
 
 function mountRegion(): void {
   document.body.classList.add("overlay-picker-mode");
+  const background = el("img", {
+    class: "overlay-background",
+    attrs: { alt: "", draggable: "false" },
+  });
   const dim = el("div", { class: "overlay-dim" });
   const picker = el("div", { class: "overlay-picker" });
   const selection = el("div", { class: "overlay-selection hidden" });
@@ -59,8 +73,16 @@ function mountRegion(): void {
     class: "overlay-hint",
     text: "Drag to select a region. Press Esc to cancel.",
   });
-  root.replaceChildren(dim, picker, selection, hint);
+  root.replaceChildren(background, dim, picker, selection, hint);
   installEscape("region");
+  void api
+    .getOverlayBackground(Number.isFinite(requestId) ? requestId : 0)
+    .then((dataUrl) => {
+      if (dataUrl) {
+        background.src = dataUrl;
+      }
+    })
+    .catch(() => undefined);
 
   let startX = 0;
   let startY = 0;
@@ -109,12 +131,14 @@ function mountRegion(): void {
       selection.classList.add("hidden");
       return;
     }
+    const screen = toScreenPoint(rect.x, rect.y);
+    const dpr = window.devicePixelRatio || 1;
     void submit({
       kind: "region",
-      x: Math.round(rect.x),
-      y: Math.round(rect.y),
-      width: Math.round(rect.width),
-      height: Math.round(rect.height),
+      x: screen.x,
+      y: screen.y,
+      width: Math.max(1, Math.round(rect.width * dpr)),
+      height: Math.max(1, Math.round(rect.height * dpr)),
       cancelled: false,
     });
   });
@@ -152,10 +176,11 @@ function mountPointOrWindow(kind: "point" | "window"): void {
     if (event.button !== 0) {
       return;
     }
+    const screen = toScreenPoint(event.clientX, event.clientY);
     void submit({
       kind,
-      x: Math.round(event.clientX),
-      y: Math.round(event.clientY),
+      x: screen.x,
+      y: screen.y,
       width: null,
       height: null,
       cancelled: false,
@@ -183,8 +208,6 @@ function mountVisualizer(): void {
   resize();
 
   let latest: VisualizerFrames = { enabled: true, frames: [] };
-  const originX = Number.isFinite(window.screenX) ? window.screenX : 0;
-  const originY = Number.isFinite(window.screenY) ? window.screenY : 0;
 
   const draw = () => {
     if (!context) {
@@ -196,13 +219,14 @@ function mountVisualizer(): void {
     }
     context.font = "12px Consolas, monospace";
     context.textBaseline = "top";
+    const dpr = window.devicePixelRatio || 1;
     for (const frame of latest.frames) {
       const color = resolveColorToken(frame.color_token);
       const [rx, ry, rw, rh] = frame.rect;
-      const x = rx - originX;
-      const y = ry - originY;
-      const width = Math.max(0, rw);
-      const height = Math.max(0, rh);
+      const x = (rx - originX) / dpr;
+      const y = (ry - originY) / dpr;
+      const width = Math.max(0, rw / dpr);
+      const height = Math.max(0, rh / dpr);
       context.save();
       context.strokeStyle = color;
       context.fillStyle = color;
