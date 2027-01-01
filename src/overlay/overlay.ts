@@ -21,9 +21,24 @@ const rawRequestId = params.get("request_id") ?? params.get("requestId");
 const requestId = Number(rawRequestId ?? "0");
 const originX = Number(params.get("origin_x") ?? "0") || 0;
 const originY = Number(params.get("origin_y") ?? "0") || 0;
+const virtualWidth = Number(params.get("width") ?? "0") || 0;
+const virtualHeight = Number(params.get("height") ?? "0") || 0;
 const root = document.getElementById("overlay-root") ?? document.body.appendChild(el("div", { id: "overlay-root" }));
 
 let submitted = false;
+
+function toPngDataUrl(value: string): string {
+  const trimmed = value.trim();
+  if (!trimmed) {
+    return "";
+  }
+  if (trimmed.startsWith("data:")) {
+    return trimmed;
+  }
+  // PORT NOTE: get_overlay_background returns raw base64 PNG bytes, not a
+  // data URL, so add the prefix expected by an img src.
+  return `data:image/png;base64,${trimmed}`;
+}
 
 function toScreenPoint(clientX: number, clientY: number): { x: number; y: number } {
   const dpr = window.devicePixelRatio || 1;
@@ -74,12 +89,17 @@ function mountRegion(): void {
     text: "Drag to select a region. Press Esc to cancel.",
   });
   root.replaceChildren(background, dim, picker, selection, hint);
+  background.addEventListener("error", () => background.classList.add("hidden"));
   installEscape("region");
   void api
     .getOverlayBackground(Number.isFinite(requestId) ? requestId : 0)
     .then((dataUrl) => {
-      if (dataUrl) {
-        background.src = dataUrl;
+      if (!dataUrl) {
+        return;
+      }
+      const source = toPngDataUrl(dataUrl);
+      if (source) {
+        background.src = source;
       }
     })
     .catch(() => undefined);
@@ -119,7 +139,8 @@ function mountRegion(): void {
     selection.style.setProperty("top", `${rect.y}px`);
     selection.style.setProperty("width", `${rect.width}px`);
     selection.style.setProperty("height", `${rect.height}px`);
-    label.textContent = `${Math.round(rect.width)} x ${Math.round(rect.height)}`;
+    const dpr = window.devicePixelRatio || 1;
+    label.textContent = `${Math.max(1, Math.round(rect.width * dpr))} x ${Math.max(1, Math.round(rect.height * dpr))}`;
   });
   picker.addEventListener("mouseup", (event) => {
     if (!dragging || event.button !== 0) {
@@ -194,14 +215,32 @@ function mountVisualizer(): void {
   root.replaceChildren(canvas);
   const context = canvas.getContext("2d");
 
+  // PORT NOTE: the canvas backing store uses the physical virtual-screen size
+  // from the query string so drawing coordinates are physical screen pixels.
+  // The CSS size stays in the window viewport, which is physical size divided
+  // by the window DPR. Drawing in backing pixels keeps frames aligned across
+  // 125%, 150%, and 200% DPI and mixed-DPI multi-monitor layouts.
+  let scaleX = 1;
+  let scaleY = 1;
+
   const resize = () => {
+    const cssWidth = Math.max(1, window.innerWidth);
+    const cssHeight = Math.max(1, window.innerHeight);
     const dpr = window.devicePixelRatio || 1;
-    canvas.width = Math.max(1, Math.round(window.innerWidth * dpr));
-    canvas.height = Math.max(1, Math.round(window.innerHeight * dpr));
+    const backingWidth = virtualWidth > 0
+      ? Math.round(virtualWidth)
+      : Math.round(cssWidth * dpr);
+    const backingHeight = virtualHeight > 0
+      ? Math.round(virtualHeight)
+      : Math.round(cssHeight * dpr);
+    canvas.width = Math.max(1, backingWidth);
+    canvas.height = Math.max(1, backingHeight);
     canvas.style.width = `${window.innerWidth}px`;
     canvas.style.height = `${window.innerHeight}px`;
+    scaleX = canvas.width / cssWidth;
+    scaleY = canvas.height / cssHeight;
     if (context) {
-      context.setTransform(dpr, 0, 0, dpr, 0, 0);
+      context.setTransform(1, 0, 0, 1, 0, 0);
     }
   };
   window.addEventListener("resize", resize);
@@ -213,25 +252,29 @@ function mountVisualizer(): void {
     if (!context) {
       return;
     }
-    context.clearRect(0, 0, window.innerWidth, window.innerHeight);
+    context.setTransform(1, 0, 0, 1, 0, 0);
+    context.clearRect(0, 0, canvas.width, canvas.height);
     if (!latest.enabled) {
       return;
     }
-    context.font = "12px Consolas, monospace";
+    const fontPx = Math.max(1, Math.round(12 * scaleY));
+    const editorFont =
+      getComputedStyle(document.documentElement).getPropertyValue("--editor-font").trim() ||
+      "Consolas, monospace";
+    context.font = `${fontPx}px ${editorFont}`;
     context.textBaseline = "top";
-    const dpr = window.devicePixelRatio || 1;
     for (const frame of latest.frames) {
       const color = resolveColorToken(frame.color_token);
       const [rx, ry, rw, rh] = frame.rect;
-      const x = (rx - originX) / dpr;
-      const y = (ry - originY) / dpr;
-      const width = Math.max(0, rw / dpr);
-      const height = Math.max(0, rh / dpr);
+      const x = rx - originX;
+      const y = ry - originY;
+      const width = Math.max(0, rw);
+      const height = Math.max(0, rh);
       context.save();
       context.strokeStyle = color;
       context.fillStyle = color;
       context.lineWidth = Math.max(1, frame.line_width || 1);
-      context.setLineDash(frame.dashed ? [6, 4] : []);
+      context.setLineDash(frame.dashed ? [6 * scaleX, 4 * scaleY] : []);
       context.strokeRect(x + 0.5, y + 0.5, width, height);
       context.setLineDash([]);
       const badge = frame.state === "cd" && frame.cooldown > 0
@@ -239,13 +282,13 @@ function mountVisualizer(): void {
         : frame.state.toUpperCase();
       const text = `[${badge}] ${frame.label}${frame.detail ? ` - ${frame.detail}` : ""}`;
       const metrics = context.measureText(text);
-      const labelY = y > 20 ? y - 18 : y + 2;
+      const labelY = y > 20 * scaleY ? y - 18 * scaleY : y + 2 * scaleY;
       context.fillStyle = resolveColorToken("--bg-elevated");
-      context.fillRect(x, labelY, metrics.width + 10, 16);
+      context.fillRect(x, labelY, metrics.width + 10 * scaleX, 16 * scaleY);
       context.strokeStyle = color;
-      context.strokeRect(x + 0.5, labelY + 0.5, metrics.width + 9, 15);
+      context.strokeRect(x + 0.5, labelY + 0.5, metrics.width + 9 * scaleX, 15 * scaleY);
       context.fillStyle = color;
-      context.fillText(text, x + 5, labelY + 2);
+      context.fillText(text, x + 5 * scaleX, labelY + 2 * scaleY);
       context.restore();
     }
   };

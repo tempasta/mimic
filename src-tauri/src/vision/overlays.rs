@@ -86,6 +86,41 @@ pub fn virtual_overlay_url(mode: &str, request_id: Option<u64>) -> String {
     url
 }
 
+/// Scale factor of the monitor containing the virtual-screen origin.
+///
+/// Tauri builder positions and sizes are logical pixels scaled by the target
+/// monitor DPI. Converting the physical virtual rect with the origin monitor
+/// scale keeps the initial hidden window on the right monitor and at the right
+/// physical size, so showing it does not trigger a cross-monitor
+/// `WM_DPICHANGED` resize.
+fn virtual_origin_scale(app: &AppHandle, left: i32, top: i32) -> f64 {
+    let Ok(monitors) = app.available_monitors() else {
+        return 1.0;
+    };
+    let x = i64::from(left);
+    let y = i64::from(top);
+    for monitor in monitors {
+        let position = monitor.position();
+        let size = monitor.size();
+        let monitor_left = i64::from(position.x);
+        let monitor_top = i64::from(position.y);
+        let monitor_right = monitor_left + i64::from(size.width);
+        let monitor_bottom = monitor_top + i64::from(size.height);
+        if x >= monitor_left && x < monitor_right && y >= monitor_top && y < monitor_bottom {
+            let scale = monitor.scale_factor();
+            if scale.is_finite() && scale > 0.0 {
+                return scale;
+            }
+        }
+    }
+    app.primary_monitor()
+        .ok()
+        .flatten()
+        .map(|monitor| monitor.scale_factor())
+        .filter(|scale| scale.is_finite() && *scale > 0.0)
+        .unwrap_or(1.0)
+}
+
 /// Create a borderless overlay window covering the full virtual screen.
 pub fn create_overlay_window(
     app: &AppHandle,
@@ -103,6 +138,18 @@ pub fn create_overlay_window(
     // its own background, so it does not depend on transparent webview
     // compositing. Point, window and visualizer overlays stay transparent.
     let transparent = mode != "region";
+    // PORT NOTE: Tauri builder positions and sizes are logical pixels and are
+    // multiplied by the target monitor DPI on Windows. Feeding the physical
+    // virtual rect directly makes the initial window scale_factor times too
+    // large at 125% and above (and can pick the wrong monitor when the virtual
+    // origin is on a mixed-DPI secondary display). Convert the physical rect
+    // with the origin monitor scale before building, then pin the exact
+    // physical rect while the window is still hidden.
+    let scale = virtual_origin_scale(app, left, top);
+    let logical_left = left as f64 / scale;
+    let logical_top = top as f64 / scale;
+    let logical_width = width.max(1) as f64 / scale;
+    let logical_height = height.max(1) as f64 / scale;
     let builder = WebviewWindowBuilder::new(app, label, WebviewUrl::App(url.into()))
         .title("Mimic Overlay")
         .decorations(false)
@@ -113,11 +160,9 @@ pub fn create_overlay_window(
         .focused(!click_through)
         .visible(false)
         .transparent(transparent)
-        .position(left as f64, top as f64)
-        .inner_size(width as f64, height as f64);
+        .position(logical_left, logical_top)
+        .inner_size(logical_width, logical_height);
     let window = builder.build().map_err(|error| error.to_string())?;
-    // PORT NOTE: builder positions and sizes are logical units. Force the
-    // physical virtual-screen rect so mixed-DPI setups are covered exactly.
     let _ = window.set_position(PhysicalPosition::new(left, top));
     let _ = window.set_size(PhysicalSize::new(width.max(1) as u32, height.max(1) as u32));
     if click_through {
