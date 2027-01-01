@@ -14,12 +14,23 @@ pub mod vision;
 use tauri::Manager;
 
 pub fn run() {
+    vision::dpi::set_dpi_awareness();
+    let Some(listener) = app_state::acquire_single_instance() else {
+        app_state::show_already_running();
+        return;
+    };
     let result = tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_clipboard_manager::init())
-        .setup(|app| {
-            let state = app_state::AppState::new(Some(app.handle().clone()))?;
+        .setup(move |app| {
+            let handle = app.handle().clone();
+            let state = app_state::AppState::new(Some(handle.clone()))?;
+            state.set_single_instance(listener);
+            let hotkeys = state.hotkeys.clone();
             app.manage(state);
+            hotkeys.start(handle.clone());
+            storage::recovery::start_autosave(handle.clone());
+            runner::updater::start_startup_update(handle);
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
@@ -75,6 +86,7 @@ pub fn run() {
             commands::pick_region_interactive,
             commands::submit_overlay_result,
             commands::add_template_image,
+            commands::read_template_preview,
             commands::set_scan_visualizer,
             commands::get_scan_visualizer_enabled,
             commands::prepare_start_all,
