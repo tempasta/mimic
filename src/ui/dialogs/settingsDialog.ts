@@ -40,14 +40,6 @@ function settingsSection(title: string, ...children: Child[]): HTMLElement {
   );
 }
 
-function fontPresetList(id: string, values: string[]): HTMLDataListElement {
-  return el(
-    "datalist",
-    { id },
-    ...values.map((value) => el("option", { value })),
-  );
-}
-
 export function openSettingsDialog(): Promise<void> {
   return new Promise((resolve) => {
     const original = deepClone(state.settings);
@@ -125,26 +117,18 @@ export function openSettingsDialog(): Promise<void> {
       placeholder: "f9",
     });
 
-    const uiFontInput = el("input", {
-      type: "text",
-      id: "settings-ui-font",
-      class: "input",
-      value: String(original.ui_font ?? DEFAULT_UI_FONT),
-      ariaLabel: "UI font",
-      placeholder: DEFAULT_UI_FONT,
-      attrs: { list: "settings-ui-font-presets", autocomplete: "off" },
-      on: { input: () => previewFonts() },
-    });
-    const editorFontInput = el("input", {
-      type: "text",
-      id: "settings-editor-font",
-      class: "input",
-      value: String(original.editor_font ?? DEFAULT_EDITOR_FONT),
-      ariaLabel: "Editor font",
-      placeholder: DEFAULT_EDITOR_FONT,
-      attrs: { list: "settings-editor-font-presets", autocomplete: "off" },
-      on: { input: () => previewFonts() },
-    });
+    const uiFontSelect = selectControl(
+      UI_FONT_PRESETS.map((value) => ({ value, label: value })),
+      String(original.ui_font ?? DEFAULT_UI_FONT),
+      () => previewFonts(),
+      { ariaLabel: "UI font", id: "settings-ui-font" },
+    );
+    const editorFontSelect = selectControl(
+      EDITOR_FONT_PRESETS.map((value) => ({ value, label: value })),
+      String(original.editor_font ?? DEFAULT_EDITOR_FONT),
+      () => previewFonts(),
+      { ariaLabel: "Editor font", id: "settings-editor-font" },
+    );
 
     const methods = inputMethodsFromStore(state.inputMethods);
     const methodSelect = selectControl(
@@ -173,6 +157,7 @@ export function openSettingsDialog(): Promise<void> {
     );
     const accentField = field("Catppuccin accent:", wrapSelect(accentSelect), {
       labelFor: "settings-catppuccin-accent",
+      class: "field-span",
     });
 
     function updateAccentVisibility(): void {
@@ -180,7 +165,7 @@ export function openSettingsDialog(): Promise<void> {
     }
 
     function previewFonts(): void {
-      applyFonts({ ui_font: uiFontInput.value, editor_font: editorFontInput.value });
+      applyFonts({ ui_font: uiFontSelect.value, editor_font: editorFontSelect.value });
     }
 
     function previewTheme(): void {
@@ -257,20 +242,22 @@ export function openSettingsDialog(): Promise<void> {
                 class: "field-span",
               }),
               accentField,
-              field("UI font:", uiFontInput, {
+            ),
+            el(
+              "div",
+              { class: "dialog-grid" },
+              field("UI font:", wrapSelect(uiFontSelect), {
                 labelFor: "settings-ui-font",
-                hint: "Menus, panels and dialogs. Pick a preset or type a font name.",
+                hint: "Menus, panels and dialogs.",
               }),
-              field("Editor font:", editorFontInput, {
+              field("Editor font:", wrapSelect(editorFontSelect), {
                 labelFor: "settings-editor-font",
-                hint: "Logs, code and key fields. Pick a preset or type a font name.",
+                hint: "Logs, code and key fields.",
               }),
             ),
           ),
           errorNode,
         ),
-        fontPresetList("settings-ui-font-presets", UI_FONT_PRESETS),
-        fontPresetList("settings-editor-font-presets", EDITOR_FONT_PRESETS),
       ],
       footer: null,
       onClose: () => {
@@ -338,8 +325,8 @@ export function openSettingsDialog(): Promise<void> {
       next.max_log_entries = Math.max(1, Math.round(maxLog));
       next.default_input_method = methodSelect.value;
       next.theme = themeSelect.value;
-      next.ui_font = uiFontInput.value.trim() || DEFAULT_UI_FONT;
-      next.editor_font = editorFontInput.value.trim() || DEFAULT_EDITOR_FONT;
+      next.ui_font = uiFontSelect.value.trim() || DEFAULT_UI_FONT;
+      next.editor_font = editorFontSelect.value.trim() || DEFAULT_EDITOR_FONT;
       next.catppuccin_accent = normalizeCatppuccinAccent(accentSelect.value);
       try {
         const saved = await api.updateSettings(next);
