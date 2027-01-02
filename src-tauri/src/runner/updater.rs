@@ -152,8 +152,55 @@ pub fn cleanup_old_exe(exe_path: &str) -> bool {
     fs::remove_file(format!("{}.old", exe_path)).is_ok()
 }
 
+fn push_git_candidates(candidates: &mut Vec<PathBuf>, root: &Path) {
+    candidates.push(root.join("Git").join("cmd").join("git.exe"));
+    candidates.push(root.join("Git").join("bin").join("git.exe"));
+}
+
+fn git_candidates() -> Vec<PathBuf> {
+    let mut candidates = Vec::new();
+    if let Some(explicit) = env::var_os("MIMIC_GIT") {
+        if !explicit.is_empty() {
+            candidates.push(PathBuf::from(explicit));
+        }
+    }
+    #[cfg(windows)]
+    {
+        for key in ["ProgramFiles", "ProgramFiles(x86)", "ProgramW6432"] {
+            if let Some(root) = env::var_os(key) {
+                push_git_candidates(&mut candidates, &PathBuf::from(root));
+            }
+        }
+        if let Some(local) = env::var_os("LocalAppData") {
+            push_git_candidates(&mut candidates, &PathBuf::from(local).join("Programs"));
+        }
+        if let Some(user) = env::var_os("UserProfile") {
+            candidates.push(
+                PathBuf::from(user)
+                    .join("scoop")
+                    .join("apps")
+                    .join("git")
+                    .join("current")
+                    .join("cmd")
+                    .join("git.exe"),
+            );
+        }
+        candidates.push(PathBuf::from(r"C:\ProgramData\chocolatey\bin\git.exe"));
+    }
+    candidates
+}
+
+fn git_executable() -> PathBuf {
+    for candidate in git_candidates() {
+        if candidate.is_file() {
+            return candidate;
+        }
+    }
+    PathBuf::from("git")
+}
+
 fn run_git(args: &[&str], timeout: Duration) -> Option<String> {
-    let mut child = Command::new("git")
+    let mut child = Command::new(git_executable())
         .args(args)
         .current_dir(paths::base_dir())
         .stdout(Stdio::piped())
@@ -659,6 +706,22 @@ mod tests {
         assert!(source_update_available(&commit, "1234567"));
         assert!(!source_update_available(&json!({}), "abcdef1"));
         assert!(!source_update_available(&commit, ""));
+    }
+
+    #[test]
+    fn git_candidates_include_standard_install_paths() {
+        let mut candidates = Vec::new();
+        push_git_candidates(&mut candidates, Path::new(r"C:\Program Files"));
+        assert!(
+            candidates
+                .iter()
+                .any(|path| path.ends_with(Path::new(r"Git\cmd\git.exe")))
+        );
+        assert!(
+            candidates
+                .iter()
+                .any(|path| path.ends_with(Path::new(r"Git\bin\git.exe")))
+        );
     }
 
     #[test]
