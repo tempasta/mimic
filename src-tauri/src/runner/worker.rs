@@ -243,9 +243,9 @@ impl Worker {
 
     /// Stop the worker on a fatal runtime error or warning and notify the UI.
     ///
-    /// PORT NOTE: Python logs missing targets and action tracebacks then lets
-    /// the thread exit. The Rust worker keeps the same stop behavior and adds
-    /// an explicit `macro-stopped` event so the frontend can surface a toast.
+    /// PORT NOTE: Missing targets and action tracebacks are logged and the
+    /// thread exits, with an explicit `macro-stopped` event so the frontend
+    /// can surface a toast.
     fn fatal_stop(&mut self, log_message: String, reason: String, level: &str) {
         if self.stop_notice.is_none() {
             self.log(log_message);
@@ -734,7 +734,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn formats_python_float_strings() {
+    fn formats_float_strings() {
         assert_eq!(fmt_py_float(2.0), "2.0");
         assert_eq!(fmt_py_float(2.5), "2.5");
         assert_eq!(fmt_py_float(0.0), "0.0");

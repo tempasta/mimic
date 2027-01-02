@@ -301,7 +301,7 @@ mod tests {
     use serde_json::json;
 
     #[test]
-    fn parses_python_style_truthy_flags() {
+    fn parses_truthy_flags() {
         let params = json!({"wait": "YES", "show_window": true})
             .as_object()
             .cloned()
@@ -322,7 +322,7 @@ mod tests {
     }
 
     #[test]
-    fn parses_int_fields_with_python_falsey_defaults() {
+    fn parses_int_fields_with_falsey_defaults() {
         let params = json!({"x": 5, "y": null, "amount": "0"})
             .as_object()
             .cloned()
@@ -350,7 +350,7 @@ mod tests {
     }
 
     #[test]
-    fn stringifies_null_params_like_python() {
+    fn stringifies_null_params() {
         let params = json!({"command": null, "window": null})
             .as_object()
             .cloned()

@@ -23,7 +23,7 @@ use super::keys::{is_extended_vk, resolve_vk};
 pub fn send_input(input: INPUT) {
     let size = size_of::<INPUT>() as i32;
     // PORT NOTE: SendInput requires the exact INPUT struct layout from the
-    // windows crate; one input per call matches the Python dispatcher.
+    // windows crate; one input is sent per call.
     let _ = unsafe { SendInput(&[input], size) };
 }
 
@@ -152,7 +152,7 @@ pub fn cursor_pos() -> Option<(i32, i32)> {
 }
 
 pub fn set_cursor_pos(x: i32, y: i32) {
-    // PORT NOTE: Cursor restoration is best effort, matching the Python path.
+    // PORT NOTE: Cursor restoration is best effort.
     let _ = unsafe { SetCursorPos(x, y) };
 }
 
@@ -164,7 +164,7 @@ pub fn ensure_window_focused(hwnd: Option<HWND>) {
         return;
     }
     // PORT NOTE: SetForegroundWindow needs a foreground lock workaround on
-    // Windows; tapping ALT mirrors the Python implementation.
+    // Windows; tapping ALT releases the foreground lock.
     if unsafe { GetForegroundWindow() } != hwnd {
         unsafe {
             if IsIconic(hwnd).as_bool() {

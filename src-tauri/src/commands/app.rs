@@ -101,9 +101,8 @@ pub fn update_settings(
     if let Ok(mut active) = state.active_theme.lock() {
         *active = theme.clone();
     }
-    // PORT NOTE: Python applies capture options and refreshes hotkeys through
-    // the Tk app object. Capture reads settings live and the hotkey track
-    // listens for settings-changed, so this command only persists and emits.
+    // PORT NOTE: Capture reads settings live and the hotkey track listens for
+    // settings-changed, so this command only persists and emits.
     let _ = app.emit("settings-changed", &settings);
     let _ = app.emit("theme-changed", &theme);
     crate::logging::log(&state, "App settings updated.", None);

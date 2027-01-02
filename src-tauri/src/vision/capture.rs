@@ -350,8 +350,8 @@ pub fn coordinate_scale(frame: &CapturedFrame, trigger: &MacroTrigger) -> (f64, 
 pub fn fallback_point(frame: &CapturedFrame, trigger: &MacroTrigger) -> [i32; 2] {
     let image_w = frame.image.width() as i32;
     let image_h = frame.image.height() as i32;
-    // PORT NOTE: Python's fallback uses the resolved (scaled) region even
-    // when scan_whole_screen is set or the region extends past the capture.
+    // PORT NOTE: The fallback uses the resolved (scaled) region even when
+    // scan_whole_screen is set or the region extends past the capture.
     if let Some([rx, ry, rw, rh]) = resolve_scaled_region(trigger, image_w, image_h) {
         return [frame.origin[0] + rx + rw / 2, frame.origin[1] + ry + rh / 2];
     }

@@ -273,7 +273,7 @@ mod tests {
     }
 
     #[test]
-    fn condition_confidence_and_template_follow_python_fallbacks() {
+    fn condition_confidence_and_template_use_fallbacks() {
         let params = json!({"confidence": "bad", "template_path": 12})
             .as_object()
             .cloned()

@@ -32,7 +32,7 @@ pub const VISUALIZER_LABEL: &str = "overlay-visualizer";
 const OVERLAY_PAGE: &str = "overlay.html";
 
 /// Hides the main window while an overlay picker is open and restores it on
-/// drop, mirroring Python's withdraw/deiconify around the snipper.
+/// drop.
 pub struct MainWindowHider {
     app: AppHandle,
     hid_visualizer: bool,

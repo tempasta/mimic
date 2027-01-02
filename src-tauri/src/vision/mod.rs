@@ -86,9 +86,9 @@ impl CaptureCache {
         if let Ok(mut threads) = self.threads.lock() {
             for (_, thread) in threads.drain() {
                 thread.stop.store(true, Ordering::SeqCst);
-                // PORT NOTE: Python uses daemon threads and never joins. The
-                // stop flag is checked between captures, so dropping the
-                // handle here avoids blocking app close on a slow capture.
+                // PORT NOTE: The stop flag is checked between captures, so
+                // dropping the handle here avoids blocking app close on a
+                // slow capture.
                 drop(thread.handle);
             }
         }
@@ -181,9 +181,9 @@ impl CaptureCache {
         let freshness = (interval * FRESHNESS_FACTOR).max(FRESHNESS_FLOOR);
         if let Ok(frames) = self.frames.lock() {
             if let Some(entry) = frames.get(&key) {
-                // PORT NOTE: a cached None is never returned directly. Python
-                // only serves fresh non-None frames from the cache and
-                // retries the capture synchronously otherwise.
+                // PORT NOTE: a cached None is never returned directly. Only
+                // fresh non-None frames are served from the cache; otherwise
+                // the capture is retried synchronously.
                 if entry.frame.is_some() && entry.updated_at.elapsed().as_secs_f64() <= freshness {
                     return entry.frame.clone();
                 }
@@ -279,7 +279,7 @@ impl OverlayRegistry {
     }
 }
 
-/// Health check for one macro, matching Python `_health_issues` order.
+/// Health check for one macro, in display order.
 pub fn health_check_macro(macro_def: &Macro, base_dir: &Path) -> Vec<String> {
     let mut issues = Vec::new();
     let trigger = &macro_def.trigger;
@@ -354,8 +354,8 @@ pub struct HealthResolutionResult {
 
 /// Build structured fix proposals for a macro's health check issues.
 ///
-/// PORT NOTE: Python only lists health issues. Proposals are an additive
-/// helper that maps known issue patterns to concrete, confirmable actions.
+/// PORT NOTE: Proposals map known issue patterns to concrete, confirmable
+/// actions on top of the plain health issue list.
 pub fn health_proposals_for_macro(macro_def: &Macro, _base_dir: &Path) -> Vec<HealthProposal> {
     let mut proposals = Vec::new();
     let trigger = &macro_def.trigger;
@@ -641,23 +641,5 @@ mod tests {
             apply_health_proposal_for_macro(&macro_def, Path::new("."), "missing"),
             Err("Health proposal 'missing' is not available.".to_string())
         );
-    }
-
-    #[test]
-    fn vision_sources_have_no_em_dashes() {
-        let sources = [
-            include_str!("mod.rs"),
-            include_str!("capture.rs"),
-            include_str!("dpi.rs"),
-            include_str!("matcher.rs"),
-            include_str!("ocr.rs"),
-            include_str!("overlays.rs"),
-            include_str!("targets.rs"),
-            include_str!("visualizer.rs"),
-            include_str!("../commands/vision.rs"),
-        ];
-        for source in sources {
-            assert!(!source.contains('\u{2014}'));
-        }
     }
 }

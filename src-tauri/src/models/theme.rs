@@ -257,7 +257,7 @@ mod tests {
     }
 
     #[test]
-    fn default_theme_values_match_python() {
+    fn default_theme_values_are_stable() {
         let theme = default_theme();
         assert_eq!(
             theme.tokens.get("--bg-base").map(String::as_str),

@@ -423,8 +423,8 @@ fn match_single_scale(
                             }
                         }
                     }
-                    // PORT NOTE: Python short-circuits a failed refine instead
-                    // of retrying the full-resolution screen.
+                    // PORT NOTE: Short-circuit a failed refine instead of
+                    // retrying the full-resolution screen.
                     return None;
                 }
             }

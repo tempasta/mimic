@@ -213,7 +213,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn classification_word_lists_match_python() {
+    fn classification_word_lists_match_expected_levels() {
         assert_eq!(LogBuffer::classify("Capture failed: boom"), LogLevel::Error);
         assert_eq!(
             LogBuffer::classify("Template missing: a.png"),

@@ -843,7 +843,7 @@ mod tests {
     use serde_json::Map;
 
     #[test]
-    fn validate_hotkey_matches_python_rules() {
+    fn validate_hotkey_rules() {
         assert!(parse_hotkey("f9"));
         assert!(parse_hotkey("ctrl+shift+f8"));
         assert!(parse_hotkey("Control + Alt + Delete"));

@@ -548,7 +548,7 @@ mod tests {
     }
 
     #[test]
-    fn decode_errors_match_python() {
+    fn decode_errors_are_descriptive() {
         let _env = paths::test_data_dir();
         assert_eq!(
             decode_import("   ").expect_err("empty").to_string(),
@@ -659,7 +659,7 @@ mod tests {
     }
 
     #[test]
-    fn unique_names_follow_python() {
+    fn unique_names_are_suffixed() {
         let _env = paths::test_data_dir();
         let existing = vec!["A".to_string(), "A (2)".to_string()];
         assert_eq!(unique_profile_name("A", &existing), "A (3)");

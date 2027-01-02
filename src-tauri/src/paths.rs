@@ -336,7 +336,7 @@ mod tests {
     }
 
     #[test]
-    fn slugify_matches_python() {
+    fn slugify_matches_expected_output() {
         let _env = test_data_dir();
         assert_eq!(slugify("My Game!"), "My_Game");
         assert_eq!(slugify("  "), "profile");

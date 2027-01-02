@@ -207,8 +207,8 @@ fn run_test_match(
         result.error = Some("No text configured.".to_string());
         return result;
     }
-    // PORT NOTE: Test Match preserves Python's behavior of OCRing the
-    // grayscale view without the 1.5x upscale used by the worker.
+    // PORT NOTE: Test Match OCRs the grayscale view without the 1.5x upscale
+    // used by the worker.
     let data = match ocr::ocr_words(view, false) {
         Ok(data) => data,
         Err(reason) => {
@@ -403,9 +403,8 @@ pub async fn pick_region_interactive(
     let macro_def = find_macro(&state, &profile_name, &macro_name)?;
     let _hider = overlays::MainWindowHider::new(&app);
     // PORT NOTE: capture the virtual screen before opening the picker so the
-    // overlay can paint the frozen desktop as its background (like Python's
-    // ImageGrab snipper). This also makes the crop independent of transparent
-    // webview compositing.
+    // overlay can paint the frozen desktop as its background. This also makes
+    // the crop independent of transparent webview compositing.
     let frame =
         tauri::async_runtime::spawn_blocking(|| capture::capture_target(FULL_MONITOR_TARGET))
             .await

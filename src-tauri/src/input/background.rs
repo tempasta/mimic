@@ -28,7 +28,7 @@ fn saved_cursor() -> &'static Mutex<Option<(i32, i32)>> {
 
 fn get_cursor_pos() -> Option<(i32, i32)> {
     let mut point = POINT::default();
-    // PORT NOTE: Best-effort cursor lookup; failures are ignored like Python.
+    // PORT NOTE: Best-effort cursor lookup; failures are ignored.
     if unsafe { GetCursorPos(&mut point) }.is_ok() {
         Some((point.x, point.y))
     } else {

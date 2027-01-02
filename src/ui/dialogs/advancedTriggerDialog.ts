@@ -466,7 +466,7 @@ export function openAdvancedTriggerDialog(
             extras.push(rel);
           }
         } catch {
-          // Skip unreadable images, matching the Python dialog.
+          // Skip unreadable images.
         }
       }
       renderExtras();

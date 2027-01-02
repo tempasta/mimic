@@ -84,7 +84,7 @@ mod tests {
     }
 
     #[test]
-    fn extended_keys_match_python_set() {
+    fn extended_keys_match_expected_set() {
         for vk in [
             0x26u16, 0x28, 0x25, 0x27, 0x2E, 0x2D, 0x24, 0x23, 0x21, 0x22,
         ] {

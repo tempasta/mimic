@@ -87,7 +87,7 @@ fn to_f64(value: &Value) -> Result<f64, String> {
     }
 }
 
-/// Mirrors Python ``float(params.get(key, default) or fallback)``.
+/// Parses a float, treating missing, empty and zero-like values as fallback.
 fn float_or_falsy(params: &Map<String, Value>, key: &str, fallback: f64) -> Result<f64, String> {
     match params.get(key) {
         None => Ok(fallback),

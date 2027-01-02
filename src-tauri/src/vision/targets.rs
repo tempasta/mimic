@@ -76,7 +76,7 @@ pub fn resolve_window_handle(target: &str) -> Option<HWND> {
         }
     }
     // PORT NOTE: FindWindowW misses some titled windows (e.g. owned dialogs),
-    // so mirror Python's visible-window enumeration fallback.
+    // so fall back to enumerating visible windows.
     let mut state = TitleSearch {
         title: name.to_string(),
         found: None,
@@ -299,9 +299,9 @@ pub fn is_own_window(hwnd: HWND) -> bool {
 
 /// True when a window has a known, third-party owner.
 ///
-/// PORT NOTE: Python `filter_own_windows` drops windows whose owning pid is
-/// unknown, so list and process lookups use this stricter filter than the
-/// explicit-title self check above.
+/// PORT NOTE: Windows whose owning pid is unknown are dropped, so list and
+/// process lookups use this stricter filter than the explicit-title self
+/// check above.
 fn is_listable_window(hwnd: HWND) -> bool {
     window_pid(hwnd).is_some_and(|pid| pid != unsafe { GetCurrentProcessId() })
 }

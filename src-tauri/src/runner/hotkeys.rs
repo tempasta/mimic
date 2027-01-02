@@ -311,7 +311,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn parses_hotkeys_like_python() {
+    fn parses_hotkeys() {
         assert_eq!(
             parse_hotkey("ctrl+shift+f8"),
             Some(HotkeyKey {

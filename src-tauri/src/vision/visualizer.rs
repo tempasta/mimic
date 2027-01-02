@@ -111,8 +111,8 @@ fn scan_box(macro_def: &Macro) -> Option<([i32; 4], String)> {
             let height = ((rh as f64 * scale_y) as i32).max(1);
             return Some(([x, y, width, height], detail));
         }
-        // PORT NOTE: Python drew monitor-relative regions without the monitor
-        // origin. Rust translates them to absolute screen coordinates.
+        // PORT NOTE: Monitor-relative regions are translated to absolute
+        // screen coordinates using the monitor origin.
         let (origin_x, origin_y) = if trigger.target_window.trim() == FULL_MONITOR_TARGET {
             (0, 0)
         } else {
