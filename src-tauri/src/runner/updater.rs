@@ -1,18 +1,16 @@
 //! Self-update checks and update flows.
 //!
-//! Source builds fast-forward the repository with ``git pull --ff-only``.
-//! Frozen builds download the latest Windows release zip and swap the
-//! executable. Every failure degrades to "skip": Mimic always starts.
+//! Release builds download the latest Windows release zip and swap the
+//! executable. Source builds skip update checks. Every failure degrades to
+//! "skip": Mimic always starts.
 
 use std::env;
 use std::fs::{self, File};
 use std::io::{Read, Write};
-use std::os::windows::process::CommandExt;
 use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
 use std::sync::{Arc, Mutex, OnceLock};
 use std::thread;
-use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use reqwest::blocking::Client;
 use serde_json::Value;
@@ -21,13 +19,11 @@ use tauri::{AppHandle, Emitter, Manager};
 use crate::app_state::AppState;
 use crate::models::constants::APP_VERSION;
 use crate::models::ipc::UpdaterState;
-use crate::paths;
 
 pub const REPO_API: &str = "https://api.github.com/repos/tempasta/mimic";
 pub const TIMEOUT_SECS: u64 = 5;
 pub const DOWNLOAD_TIMEOUT_SECS: u64 = 60;
 const SKIP_ENV: &str = "MIMIC_SKIP_UPDATER";
-const GIT_TIMEOUT_SECS: u64 = 15;
 const CHUNK_SIZE: usize = 65536;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -38,14 +34,8 @@ pub struct ReleaseAsset {
     pub url: String,
 }
 
-#[derive(Debug, Clone)]
-enum PendingUpdate {
-    Source,
-    Exe(ReleaseAsset),
-}
-
-fn pending_slot() -> &'static Mutex<Option<PendingUpdate>> {
-    static PENDING: OnceLock<Mutex<Option<PendingUpdate>>> = OnceLock::new();
+fn pending_slot() -> &'static Mutex<Option<ReleaseAsset>> {
+    static PENDING: OnceLock<Mutex<Option<ReleaseAsset>>> = OnceLock::new();
     PENDING.get_or_init(|| Mutex::new(None))
 }
 
@@ -78,20 +68,6 @@ pub fn compare_versions(a: &str, b: &str) -> i32 {
         }
     }
     0
-}
-
-/// Different short SHA than the local HEAD means an update is available.
-pub fn source_update_available(commit: &Value, local_sha: &str) -> bool {
-    let remote = commit
-        .get("sha")
-        .and_then(Value::as_str)
-        .unwrap_or("")
-        .trim();
-    let local = local_sha.trim();
-    if remote.is_empty() || local.is_empty() {
-        return false;
-    }
-    !remote.starts_with(local)
 }
 
 /// Extract the Windows zip asset info from a ``/releases/latest`` JSON.
@@ -152,124 +128,9 @@ pub fn cleanup_old_exe(exe_path: &str) -> bool {
     fs::remove_file(format!("{}.old", exe_path)).is_ok()
 }
 
-fn push_git_candidates(candidates: &mut Vec<PathBuf>, root: &Path) {
-    candidates.push(root.join("Git").join("cmd").join("git.exe"));
-    candidates.push(root.join("Git").join("bin").join("git.exe"));
-}
-
-fn git_candidates() -> Vec<PathBuf> {
-    let mut candidates = Vec::new();
-    if let Some(explicit) = env::var_os("MIMIC_GIT") {
-        if !explicit.is_empty() {
-            candidates.push(PathBuf::from(explicit));
-        }
-    }
-    #[cfg(windows)]
-    {
-        for key in ["ProgramFiles", "ProgramFiles(x86)", "ProgramW6432"] {
-            if let Some(root) = env::var_os(key) {
-                push_git_candidates(&mut candidates, &PathBuf::from(root));
-            }
-        }
-        if let Some(local) = env::var_os("LocalAppData") {
-            push_git_candidates(&mut candidates, &PathBuf::from(local).join("Programs"));
-        }
-        if let Some(user) = env::var_os("UserProfile") {
-            candidates.push(
-                PathBuf::from(user)
-                    .join("scoop")
-                    .join("apps")
-                    .join("git")
-                    .join("current")
-                    .join("cmd")
-                    .join("git.exe"),
-            );
-        }
-        candidates.push(PathBuf::from(r"C:\ProgramData\chocolatey\bin\git.exe"));
-    }
-    candidates
-}
-
-fn git_executable() -> PathBuf {
-    for candidate in git_candidates() {
-        if candidate.is_file() {
-            return candidate;
-        }
-    }
-    PathBuf::from("git")
-}
-
-fn run_git(args: &[&str], timeout: Duration) -> Option<String> {
-    let mut child = Command::new(git_executable())
-        .args(args)
-        .current_dir(paths::base_dir())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        .creation_flags(0x0800_0000)
-        .spawn()
-        .ok()?;
-    let mut stdout = child.stdout.take();
-    let mut stderr = child.stderr.take();
-    let out_handle = thread::spawn(move || {
-        let mut text = String::new();
-        if let Some(pipe) = stdout.as_mut() {
-            let _ = pipe.read_to_string(&mut text);
-        }
-        text
-    });
-    let err_handle = thread::spawn(move || {
-        let mut text = String::new();
-        if let Some(pipe) = stderr.as_mut() {
-            let _ = pipe.read_to_string(&mut text);
-        }
-        text
-    });
-    let start = Instant::now();
-    let status = loop {
-        match child.try_wait() {
-            Ok(Some(status)) => break Some(status),
-            Ok(None) => {
-                if start.elapsed() >= timeout {
-                    let _ = child.kill();
-                    let _ = child.wait();
-                    break None;
-                }
-                thread::sleep(Duration::from_millis(25));
-            }
-            Err(_) => {
-                let _ = child.kill();
-                let _ = child.wait();
-                break None;
-            }
-        }
-    };
-    let output = out_handle.join().unwrap_or_default();
-    let _ = err_handle.join();
-    match status {
-        Some(status) if status.success() => Some(output.trim().to_string()),
-        _ => None,
-    }
-}
-
-pub fn git_short_sha() -> String {
-    run_git(
-        &["rev-parse", "--short", "HEAD"],
-        Duration::from_secs(GIT_TIMEOUT_SECS),
-    )
-    .unwrap_or_default()
-}
-
-/// Display version: frozen -> "v1.2.0", source -> "v1.2.0-83368f6".
+/// Display version label for updater messages.
 pub fn current_version_label() -> String {
-    if is_frozen() {
-        return format!("v{}", APP_VERSION);
-    }
-    let sha = git_short_sha();
-    if sha.is_empty() {
-        format!("v{}", APP_VERSION)
-    } else {
-        format!("v{}-{}", APP_VERSION, sha)
-    }
+    format!("v{}", APP_VERSION)
 }
 
 pub fn fetch_json(url: &str) -> Option<Value> {
@@ -323,20 +184,6 @@ pub fn download_with_progress<F: FnMut(u64, u64)>(
         progress(done, total);
     }
     Ok(())
-}
-
-/// ``git pull --ff-only`` in the repo; ``(ok, message)``.
-pub fn perform_source_update() -> (bool, String) {
-    match run_git(
-        &["pull", "--ff-only"],
-        Duration::from_secs(GIT_TIMEOUT_SECS),
-    ) {
-        None => (
-            false,
-            "git unavailable, offline or local changes".to_string(),
-        ),
-        Some(_) => (true, current_version_label()),
-    }
 }
 
 fn perform_exe_update_inner(
@@ -461,47 +308,6 @@ fn read_state(app: &AppHandle) -> UpdaterState {
         .unwrap_or_default()
 }
 
-fn check_source(app: &AppHandle, state: &mut UpdaterState) {
-    let local_sha = git_short_sha();
-    if local_sha.is_empty() {
-        state.phase = "done".to_string();
-        state.status = "Git unavailable. Skipping update check.".to_string();
-        publish(app, state);
-        return;
-    }
-    let Some(commit) = fetch_json(&format!("{}/commits/main", REPO_API)) else {
-        state.phase = "failed".to_string();
-        state.status = "Couldn't check for updates. Starting Mimic.".to_string();
-        publish(app, state);
-        return;
-    };
-    if !source_update_available(&commit, &local_sha) {
-        state.phase = "done".to_string();
-        state.status = "Already up to date.".to_string();
-        publish(app, state);
-        return;
-    }
-    let remote_full = commit
-        .get("sha")
-        .and_then(Value::as_str)
-        .unwrap_or("")
-        .trim()
-        .to_string();
-    let remote_sha: String = remote_full
-        .chars()
-        .take(local_sha.chars().count())
-        .collect();
-    state.status = format!("Update available: v{}-{}", APP_VERSION, remote_sha);
-    state.current_label = format!("v{}-{}", APP_VERSION, local_sha);
-    state.latest_label = Some(format!("v{}-{}", APP_VERSION, remote_sha));
-    state.can_update = true;
-    state.phase = "available".to_string();
-    if let Ok(mut slot) = pending_slot().lock() {
-        *slot = Some(PendingUpdate::Source);
-    }
-    publish(app, state);
-}
-
 fn check_exe(app: &AppHandle, state: &mut UpdaterState) {
     let Some(release) = fetch_json(&format!("{}/releases/latest", REPO_API)) else {
         state.phase = "failed".to_string();
@@ -527,27 +333,9 @@ fn check_exe(app: &AppHandle, state: &mut UpdaterState) {
     state.can_update = true;
     state.phase = "available".to_string();
     if let Ok(mut slot) = pending_slot().lock() {
-        *slot = Some(PendingUpdate::Exe(info));
+        *slot = Some(info);
     }
     publish(app, state);
-}
-
-fn run_source_update(app: AppHandle) {
-    let mut state = read_state(&app);
-    let (ok, message) = perform_source_update();
-    state.can_update = false;
-    state.progress = None;
-    if ok {
-        state.phase = "done".to_string();
-        state.status = format!("Updated to {}.", message);
-        state.current_label = message;
-        state.error = None;
-    } else {
-        state.phase = "failed".to_string();
-        state.status = format!("Update failed: {}. Starting Mimic.", message);
-        state.error = Some(message);
-    }
-    publish(&app, &state);
 }
 
 fn run_exe_update(app: AppHandle, info: ReleaseAsset) {
@@ -605,27 +393,33 @@ fn run_startup_check(app: &AppHandle) {
     if env::var(SKIP_ENV).ok().as_deref() == Some("1") {
         return;
     }
-    if is_frozen() {
-        if let Ok(exe) = env::current_exe() {
-            let _ = cleanup_old_exe(&exe.to_string_lossy());
-        }
+    if !is_frozen() {
+        let state = UpdaterState {
+            phase: "done".to_string(),
+            status: "Source build. Skipping update check.".to_string(),
+            current_label: current_version_label(),
+            latest_label: None,
+            progress: None,
+            can_update: false,
+            error: None,
+        };
+        publish(app, &state);
+        return;
     }
-    let current_label = current_version_label();
+    if let Ok(exe) = env::current_exe() {
+        let _ = cleanup_old_exe(&exe.to_string_lossy());
+    }
     let mut state = UpdaterState {
         phase: "checking".to_string(),
         status: "Checking for updates\u{2026}".to_string(),
-        current_label,
+        current_label: current_version_label(),
         latest_label: None,
         progress: None,
         can_update: false,
         error: None,
     };
     publish(app, &state);
-    if is_frozen() {
-        check_exe(app, &mut state);
-    } else {
-        check_source(app, &mut state);
-    }
+    check_exe(app, &mut state);
 }
 
 /// Kick off the startup update check on a background thread.
@@ -638,34 +432,20 @@ pub fn start_startup_update(app: AppHandle) {
 /// Begin the update chosen by the startup check.
 pub fn begin_update(app: &AppHandle) -> UpdaterState {
     let pending = pending_slot().lock().ok().and_then(|mut slot| slot.take());
-    let Some(pending) = pending else {
+    let Some(info) = pending else {
         return read_state(app);
     };
     let mut state = read_state(app);
     state.can_update = false;
     state.error = None;
-    match pending {
-        PendingUpdate::Source => {
-            state.phase = "applying".to_string();
-            state.status = "Updating\u{2026}".to_string();
-            state.progress = None;
-            publish(app, &state);
-            let app_clone = app.clone();
-            let _ = thread::Builder::new()
-                .name("updater-apply".to_string())
-                .spawn(move || run_source_update(app_clone));
-        }
-        PendingUpdate::Exe(info) => {
-            state.phase = "downloading".to_string();
-            state.status = "Downloading update\u{2026}".to_string();
-            state.progress = Some(0.0);
-            publish(app, &state);
-            let app_clone = app.clone();
-            let _ = thread::Builder::new()
-                .name("updater-apply".to_string())
-                .spawn(move || run_exe_update(app_clone, info));
-        }
-    }
+    state.phase = "downloading".to_string();
+    state.status = "Downloading update\u{2026}".to_string();
+    state.progress = Some(0.0);
+    publish(app, &state);
+    let app_clone = app.clone();
+    let _ = thread::Builder::new()
+        .name("updater-apply".to_string())
+        .spawn(move || run_exe_update(app_clone, info));
     state
 }
 
@@ -697,31 +477,6 @@ mod tests {
         assert_eq!(compare_versions("v1.10.0", "v1.9.9"), 1);
         assert_eq!(compare_versions("1.2", "v1.2.0"), 0);
         assert_eq!(compare_versions("v1.2.0", "v1.2.1"), -1);
-    }
-
-    #[test]
-    fn detects_source_updates_by_short_sha() {
-        let commit = json!({"sha": "abcdef1234567890"});
-        assert!(!source_update_available(&commit, "abcdef1"));
-        assert!(source_update_available(&commit, "1234567"));
-        assert!(!source_update_available(&json!({}), "abcdef1"));
-        assert!(!source_update_available(&commit, ""));
-    }
-
-    #[test]
-    fn git_candidates_include_standard_install_paths() {
-        let mut candidates = Vec::new();
-        push_git_candidates(&mut candidates, Path::new(r"C:\Program Files"));
-        assert!(
-            candidates
-                .iter()
-                .any(|path| path.ends_with(Path::new(r"Git\cmd\git.exe")))
-        );
-        assert!(
-            candidates
-                .iter()
-                .any(|path| path.ends_with(Path::new(r"Git\bin\git.exe")))
-        );
     }
 
     #[test]

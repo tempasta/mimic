@@ -34,7 +34,7 @@ npm run tauri dev
 - Runtime data lives in `data/` next to the repo in debug builds (parent of `src-tauri`) and next to the executable in release builds. It is git-ignored user state: never commit it. `MIMIC_DATA_DIR` points at a different `data/` directory for tests and automation.
 - Single-instance lock on localhost port **48765**: a second launch reports `Mimic is already running.` and exits. If launches silently no-op, a stale instance is holding the port.
 - Text triggers (OCR) invoke the optional `tesseract` CLI from `PATH`; everything else runs without it. There is no OpenCV or Tesseract DLL dependency.
-- The updater runs on every start: source builds fast-forward with `git pull --ff-only` using Git located from standard install paths, release builds download the latest `Mimic-<tag>-windows.zip` release asset and swap the executable. It never blocks or crashes startup; failures degrade to skip. `MIMIC_SKIP_UPDATER=1` bypasses it.
+- The updater runs on every start: release builds download the latest `Mimic-<tag>-windows.zip` release asset and swap the executable; source builds skip update checks. It never blocks or crashes startup; failures degrade to skip. `MIMIC_SKIP_UPDATER=1` bypasses it.
 
 ## Architecture notes
 

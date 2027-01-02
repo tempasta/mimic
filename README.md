@@ -367,7 +367,7 @@ The workflow in `.github/workflows/build-windows.yml` does the same on `windows-
 <summary><b>The updater checks on launch</b></summary>
 <br>
 
-When Mimic starts, it checks for updates and shows what it is doing. If an update is available you choose **Update** or **Skip**. Source builds fast-forward the local copy with `git pull --ff-only`; Mimic locates Git from standard install paths even when Git is not on `PATH` (local changes are never overwritten, so a dirty tree reports failure and starts anyway). Release builds download the latest `Mimic-<tag>-windows.zip` release asset, swap the executable, and ask you to restart. Offline or on any error, Mimic simply starts. Set `MIMIC_SKIP_UPDATER=1` to bypass the check.
+When Mimic starts, release builds check for updates and show what they are doing. If an update is available you choose **Update** or **Skip**. Updating downloads the latest `Mimic-<tag>-windows.zip` release asset, swaps the executable, and asks you to restart. Source builds skip update checks. Offline or on any error, Mimic simply starts. Set `MIMIC_SKIP_UPDATER=1` to bypass the check.
 
 </details>
 
