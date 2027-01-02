@@ -1,34 +1,9 @@
-# Python
-__pycache__/
-*.py[cod]
-*$py.class
-*.so
-.Python
-.venv/
-venv/
-env/
-ENV/
-.pytest_cache/
-.mypy_cache/
-.ruff_cache/
-
 # Build output
 build/
 dist/
 node_modules/
 src-tauri/target/
 src-tauri/gen/schemas/
-*.egg-info/
-*.spec
-*.build/
-*.dist/
-*.onefile-build/
-*.pyd
-
-# Nuitka
-main.build/
-main.dist/
-main.onefile-build/
 *.exe
 
 # IDE / OS
@@ -53,7 +28,6 @@ assets/
 *.jpeg
 *.bmp
 *.gif
-!docs/**/*.png
 !src-tauri/icons/*.png
 
 # Secrets

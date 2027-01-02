@@ -28,8 +28,6 @@ Mimic watches part of your screen for an image or some text. When that thing sho
   <img alt="TypeScript" src="https://img.shields.io/badge/UI-VANILLA%20TS%20%2B%20VITE-3f5f8f?style=for-the-badge&logo=typescript&logoColor=dce1e9">
 </p>
 
-<img src="docs/images/main-window.png" alt="The Mimic main window: profiles and the macro list on the left, trigger settings on the right, and the execution log below" width="760">
-
 </div>
 
 > [!TIP]
@@ -48,42 +46,7 @@ Mimic is built around three simple pieces.
 
 You can point a macro at the whole monitor, at one window, or at just the region you captured. Profiles keep separate sets of macros and images, so one for a game and one for a workflow do not get in each other's way.
 
-Mimic is a Tauri v2 desktop app: a Rust 2024 backend handles capture, matching, input, storage and the macro runner, and a Vanilla TypeScript + Vite frontend renders the sharp-edged workspace. It needs no Python, OpenCV or Tesseract DLL to run.
-
-## A look at it
-
-The screenshots below show the previous Python interface. The Tauri build keeps every feature and reorganizes the layout into a custom titlebar, a left sidebar, a two-column configuration workspace, and a docked console.
-
-<table align="center">
-<tr><td align="center">
-  <img src="docs/images/trigger-config.png" alt="Trigger configuration with detection mode, region, confidence and polling" width="520"><br>
-  <b>Trigger setup.</b> Pick image, text or delay, then choose where Mimic should look.
-</td></tr>
-<tr><td align="center">
-  <img src="docs/images/actions-editor.png" alt="The action editor with a list of mouse and keyboard steps" width="311"><br>
-  <b>Action editor.</b> Every step sits in a list you can read and reorder.
-</td></tr>
-<tr><td align="center">
-  <img src="docs/images/input-methods.png" alt="The input method dropdown with all available options" width="266"><br>
-  <b>Input methods.</b> Switch methods without rebuilding the macro.
-</td></tr>
-<tr><td align="center">
-  <img src="docs/images/profiles.png" alt="The profile panel and macro list" width="296"><br>
-  <b>Profiles.</b> One set of macros and images per profile.
-</td></tr>
-<tr><td align="center">
-  <img src="docs/images/scan-overlay.png" alt="The scan visualizer drawing each macro's scan area over a game window" width="520"><br>
-  <b>Scan visualizer.</b> Running macros glow green, cooldowns turn yellow, idle ones stay gray.
-</td></tr>
-<tr><td align="center">
-  <img src="docs/images/import-export.png" alt="The export dialog with a Base64 string" width="520"><br>
-  <b>Export.</b> A profile or a single macro packs into one Base64 string.
-</td></tr>
-<tr><td align="center">
-  <img src="docs/images/execution-log.png" alt="The execution log showing trigger hits, actions and cooldowns" width="520"><br>
-  <b>Execution log.</b> Every hit, action and cooldown ends up here.
-</td></tr>
-</table>
+Mimic is a Tauri v2 desktop app: a Rust 2024 backend handles capture, matching, input, storage and the macro runner, and a Vanilla TypeScript + Vite frontend renders the sharp-edged workspace. It needs only the WebView2 Runtime; Tesseract is optional for text triggers.
 
 ## Install
 
@@ -123,7 +86,7 @@ git pull
 npm install
 ```
 
-Your `data/` folder is left alone, so profiles and settings come with you. Existing `data/` folders from the Python version, including `macros.json`, `macro_assets/` and `UMC1:` exports, load without migration or manual editing.
+Your `data/` folder is left alone, so profiles and settings come with you. Existing `data/` folders, including `macros.json`, `macro_assets/` and `UMC1:` exports, load without migration or manual editing.
 
 ## How to use it
 
@@ -339,7 +302,7 @@ The macro table shows an enable toggle, live state, hotkey, last run time and mo
 
 **To build or run from source:** Rust stable 1.85 or newer (2024 edition), Node.js 20 or newer (22 recommended), and the WebView2 Runtime.
 
-**Optional:** [Tesseract OCR](https://github.com/UB-Mannheim/tesseract/wiki) on your `PATH`. Only text triggers need it. Background input and window capture use Win32, so they are Windows-only. Python, OpenCV and PyAutoGUI are not required.
+**Optional:** [Tesseract OCR](https://github.com/UB-Mannheim/tesseract/wiki) on your `PATH`. Only text triggers need it. Background input and window capture use Win32, so they are Windows-only. No external runtime is required.
 
 </details>
 
@@ -382,15 +345,8 @@ src-tauri/                    # Rust 2024 Tauri v2 backend
     input/                    # SendInput, background messages, shift-window input
     runner/                   # worker loop, actions, conditions, hotkeys, updater
     commands/                 # Tauri IPC commands
-mimic/                        # legacy Python/Tkinter implementation (parity reference)
-main.py                       # legacy Python entry point
-tests/                        # legacy pytest suite
-PORTING.md                    # Python to Tauri v2 migration contract
 assets/logo.svg               # app logo
-docs/images/                  # README screenshots (previous interface)
 ```
-
-The Python implementation under `mimic/` remains in the repository as the parity reference until its removal is approved. The Tauri app is the maintained build.
 
 ## Build a Windows installer
 
@@ -403,27 +359,7 @@ npm run tauri build
 
 Tauri runs `npm run build` (TypeScript type check plus Vite build) before compiling the Rust backend. The NSIS installer lands in `src-tauri/target/release/bundle/nsis/`, and the standalone executable is `src-tauri/target/release/mimic.exe`.
 
-The workflow in `.github/workflows/build-windows.yml` does the same on `windows-latest`. It runs on manual dispatch and on any pushed `v*` tag, uploads the installer, the standalone exe and `Mimic-<tag>-windows.zip` as artifacts, and attaches them to the GitHub release for tag builds.
-
-<details>
-<summary><b>Legacy Python build (reference only)</b></summary>
-<br>
-
-The previous Tkinter implementation is still present under `mimic/` and can be built with Nuitka for parity checks:
-
-```powershell
-pip install -r requirements.txt
-pip install nuitka ordered-set zstandard
-python -m nuitka --standalone --onefile --enable-plugin=tk-inter ^
-  --windows-console-mode=disable --windows-icon-from-ico=assets/logo.ico ^
-  --include-data-files=assets/logo.svg=assets/logo.svg ^
-  --include-data-files=assets/logo.png=assets/logo.png ^
-  --output-dir=build --output-filename=Mimic.exe main.py
-```
-
-This is not the shipped build and will be removed when the Python reference is retired.
-
-</details>
+The workflow in `.github/workflows/build-windows.yml` does the same on `windows-latest`. It runs on manual dispatch and on any pushed `v*` tag, uploads the installer, the standalone exe and `Mimic-<tag>-windows.zip` as artifacts, and attaches the installer and updater zip to the GitHub release for tag builds.
 
 ## Staying up to date
 
@@ -431,7 +367,7 @@ This is not the shipped build and will be removed when the Python reference is r
 <summary><b>The updater checks on launch</b></summary>
 <br>
 
-When Mimic starts, it checks for updates and shows what it is doing. If an update is available you choose **Update** or **Skip**. Source builds fast-forward the local copy with `git pull --ff-only` (local changes are never overwritten, so a dirty tree reports failure and starts anyway). Release builds download the latest `Mimic-<tag>-windows.zip` release asset, swap the executable, and ask you to restart. Offline or on any error, Mimic simply starts. Set `MIMIC_SKIP_UPDATER=1` to bypass the check.
+When Mimic starts, it checks for updates and shows what it is doing. If an update is available you choose **Update** or **Skip**. Source builds fast-forward the local copy with `git pull --ff-only`; Mimic locates Git from standard install paths even when Git is not on `PATH` (local changes are never overwritten, so a dirty tree reports failure and starts anyway). Release builds download the latest `Mimic-<tag>-windows.zip` release asset, swap the executable, and ask you to restart. Offline or on any error, Mimic simply starts. Set `MIMIC_SKIP_UPDATER=1` to bypass the check.
 
 </details>
 
