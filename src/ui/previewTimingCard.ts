@@ -178,7 +178,7 @@ export function mountPreviewTimingCard(container: HTMLElement): void {
     cardTitle("Template Preview & Timing"),
     previewRow,
     regionRow,
-    el("div", { class: "row" }, loopCheck, el("div", { class: "spacer" }), advancedBtn),
+    el("div", { class: "row row-wrap" }, loopCheck, el("div", { class: "spacer" }), advancedBtn),
   );
 
   const showPreview = async (path: string, hasMacro: boolean) => {
