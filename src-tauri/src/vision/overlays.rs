@@ -150,14 +150,24 @@ pub fn create_overlay_window(
     let logical_top = top as f64 / scale;
     let logical_width = width.max(1) as f64 / scale;
     let logical_height = height.max(1) as f64 / scale;
+    // PORT NOTE: the overlay must be created without caption buttons and
+    // without focus/activation for click-through modes so desktop customization
+    // tools (for example Windhawk's Translucent Windows mod) treat it as a
+    // helper window and do not paint a window backdrop over the visualizer.
+    // Setting these styles after build is too late because those tools inspect
+    // the window while CreateWindowEx runs.
     let builder = WebviewWindowBuilder::new(app, label, WebviewUrl::App(url.into()))
-        .title("Mimic Overlay")
+        .title("")
         .decorations(false)
         .always_on_top(true)
         .skip_taskbar(true)
         .shadow(false)
         .resizable(false)
+        .maximizable(false)
+        .minimizable(false)
+        .closable(false)
         .focused(!click_through)
+        .focusable(!click_through)
         .visible(false)
         .transparent(transparent)
         .position(logical_left, logical_top)
