@@ -13,6 +13,27 @@ const COARSE_AREA_LIMIT: usize = 400_000;
 const COARSE_GATE_OFFSET: f64 = 0.12;
 const COARSE_PAD: i64 = 10;
 const MULTI_SCALE_FACTORS: [f64; 2] = [0.9, 1.1];
+const BLOCK_ROWS: usize = 32;
+// Check the pruning bound every N template rows (and always on the last row
+// of a channel) to amortize the bound check on short half-resolution rows.
+const PRUNE_ROW_CHUNK: usize = 2;
+// Minimum search area and candidate-position * template-element work before
+// row blocks are dispatched to Rayon. Small regions and tiny refine crops run
+// sequentially with zero thread-pool overhead; large window/full-monitor
+// searches stay parallel.
+const MIN_PARALLEL_AREA: usize = 50_000;
+const MIN_PARALLEL_WORK: usize = 4_000_000;
+// Screen planes come from u8 RGB (or box averages of it), so every screen
+// value is in [0, 255]. Demeaned template values are likewise bounded by the
+// original [0, 255] template range.
+const SCREEN_VALUE_MAX: f64 = 255.0;
+// Slack for floating-point rounding in precomputed suffix bounds.
+const PRUNE_BOUND_RELATIVE_SLACK: f64 = 1e-9;
+const PRUNE_BOUND_ABSOLUTE_SLACK: f64 = 1e-9;
+// Keep pruning strictly below the required score so an inclusive boundary
+// (score == threshold, including round-trip rounding of threshold * denom)
+// can never be pruned.
+const PRUNE_THRESHOLD_RELATIVE_MARGIN: f64 = 1e-12;
 
 struct CachedTemplate {
     mtime: SystemTime,
@@ -297,6 +318,13 @@ struct PreparedVariant {
     image: MatchImage,
     template_planes: Vec<Vec<f64>>,
     template_norm: f64,
+    /// Precomputed upper bounds for the numerator contribution of all rows
+    /// from a flattened (channel, row) index onward. Because screen values are
+    /// in [0, 255], each unprocessed element contributes at most
+    /// `255 * max(t, 0)`, so `255 * sum(max(t, 0))` bounds the remaining
+    /// numerator (tighter than `255 * sum(|t|)`). Entries already include the
+    /// rounding slack from `remaining_numerator_bound`.
+    row_remaining_bound_suffix: Vec<f64>,
 }
 
 impl PreparedVariant {
@@ -311,10 +339,33 @@ impl PreparedVariant {
             template_norm += demeaned.iter().map(|value| value * value).sum::<f64>();
             template_planes.push(demeaned);
         }
+        let mut row_remaining_bound_suffix = vec![remaining_numerator_bound(0.0)];
+        if image.width > 0 {
+            let mut row_positive = Vec::with_capacity(image.channels * image.height);
+            for plane in &template_planes {
+                for row in plane.chunks_exact(image.width) {
+                    let mut positive = 0.0f64;
+                    for value in row {
+                        if *value > 0.0 {
+                            positive += *value;
+                        }
+                    }
+                    row_positive.push(positive);
+                }
+            }
+            row_remaining_bound_suffix = vec![0.0f64; row_positive.len() + 1];
+            let mut running = 0.0f64;
+            for index in (0..row_positive.len()).rev() {
+                running += row_positive[index];
+                row_remaining_bound_suffix[index] = remaining_numerator_bound(running);
+            }
+            row_remaining_bound_suffix[row_positive.len()] = remaining_numerator_bound(0.0);
+        }
         Self {
             image,
             template_planes,
             template_norm,
+            row_remaining_bound_suffix,
         }
     }
 }
@@ -427,7 +478,267 @@ thread_local! {
     static MATCH_SCRATCH: RefCell<MatchScratch> = RefCell::new(MatchScratch::default());
 }
 
-fn match_full(screen: &MatchImage, tpl: &PreparedVariant) -> Option<(usize, usize, f64)> {
+fn remaining_numerator_bound(remaining_positive: f64) -> f64 {
+    SCREEN_VALUE_MAX * remaining_positive * (1.0 + PRUNE_BOUND_RELATIVE_SLACK)
+        + PRUNE_BOUND_ABSOLUTE_SLACK
+}
+
+fn add_column_sums_row(src: &[f32], dst: &mut [f64]) {
+    for (sum, value) in dst.iter_mut().zip(src.iter()) {
+        *sum += f64::from(*value);
+    }
+}
+
+// Each helper keeps the exact per-element accumulation order of the original
+// scalar loops (rows ascending, channels 0..channels in order). The x loop is
+// elementwise independent, so LLVM can auto-vectorize it without changing bits.
+fn add_column_sq_sums_row(planes: &[Vec<f32>], row_start: usize, sw: usize, dst: &mut [f64]) {
+    match planes.len() {
+        1 => {
+            let src = &planes[0][row_start..row_start + sw];
+            for (sq_sum, value) in dst.iter_mut().zip(src.iter()) {
+                let value = f64::from(*value);
+                *sq_sum += value * value;
+            }
+        }
+        3 => {
+            let src0 = &planes[0][row_start..row_start + sw];
+            let src1 = &planes[1][row_start..row_start + sw];
+            let src2 = &planes[2][row_start..row_start + sw];
+            for (((sq_sum, a), b), c) in dst.iter_mut().zip(src0).zip(src1).zip(src2) {
+                let a = f64::from(*a);
+                let b = f64::from(*b);
+                let c = f64::from(*c);
+                let mut sq = 0.0f64;
+                sq += a * a;
+                sq += b * b;
+                sq += c * c;
+                *sq_sum += sq;
+            }
+        }
+        _ => {
+            for (x, sq_sum) in dst.iter_mut().enumerate() {
+                let mut sq = 0.0f64;
+                for plane in planes {
+                    let value = f64::from(plane[row_start + x]);
+                    sq += value * value;
+                }
+                *sq_sum += sq;
+            }
+        }
+    }
+}
+
+fn slide_column_sq_sums_row(
+    planes: &[Vec<f32>],
+    outgoing_start: usize,
+    incoming_start: usize,
+    sw: usize,
+    dst: &mut [f64],
+) {
+    match planes.len() {
+        1 => {
+            let outgoing = &planes[0][outgoing_start..outgoing_start + sw];
+            let incoming = &planes[0][incoming_start..incoming_start + sw];
+            for ((sq_sum, out_value), in_value) in dst.iter_mut().zip(outgoing).zip(incoming) {
+                let out_value = f64::from(*out_value);
+                let in_value = f64::from(*in_value);
+                *sq_sum += in_value * in_value - out_value * out_value;
+            }
+        }
+        3 => {
+            let out0 = &planes[0][outgoing_start..outgoing_start + sw];
+            let out1 = &planes[1][outgoing_start..outgoing_start + sw];
+            let out2 = &planes[2][outgoing_start..outgoing_start + sw];
+            let in0 = &planes[0][incoming_start..incoming_start + sw];
+            let in1 = &planes[1][incoming_start..incoming_start + sw];
+            let in2 = &planes[2][incoming_start..incoming_start + sw];
+            for ((((((sq_sum, o0), o1), o2), i0), i1), i2) in dst
+                .iter_mut()
+                .zip(out0)
+                .zip(out1)
+                .zip(out2)
+                .zip(in0)
+                .zip(in1)
+                .zip(in2)
+            {
+                let o0 = f64::from(*o0);
+                let o1 = f64::from(*o1);
+                let o2 = f64::from(*o2);
+                let i0 = f64::from(*i0);
+                let i1 = f64::from(*i1);
+                let i2 = f64::from(*i2);
+                let mut outgoing_sq = 0.0f64;
+                outgoing_sq += o0 * o0;
+                outgoing_sq += o1 * o1;
+                outgoing_sq += o2 * o2;
+                let mut incoming_sq = 0.0f64;
+                incoming_sq += i0 * i0;
+                incoming_sq += i1 * i1;
+                incoming_sq += i2 * i2;
+                *sq_sum += incoming_sq - outgoing_sq;
+            }
+        }
+        _ => {
+            for (x, sq_sum) in dst.iter_mut().enumerate() {
+                let mut outgoing_sq = 0.0f64;
+                let mut incoming_sq = 0.0f64;
+                for plane in planes {
+                    let out_value = f64::from(plane[outgoing_start + x]);
+                    let in_value = f64::from(plane[incoming_start + x]);
+                    outgoing_sq += out_value * out_value;
+                    incoming_sq += in_value * in_value;
+                }
+                *sq_sum += incoming_sq - outgoing_sq;
+            }
+        }
+    }
+}
+
+struct MatchContext<'a> {
+    screen: &'a MatchImage,
+    tpl: &'a PreparedVariant,
+    sw: usize,
+    tw: usize,
+    th: usize,
+    channels: usize,
+    max_x: usize,
+    template_pixels: f64,
+    prune: bool,
+    threshold: f64,
+    total_upper_bound: f64,
+}
+
+fn match_block(
+    ctx: &MatchContext<'_>,
+    start_y: usize,
+    end_y: usize,
+    scratch: &mut MatchScratch,
+) -> Option<(usize, usize, f64)> {
+    let MatchScratch {
+        column_sums,
+        column_sq_sums,
+        window_sums,
+    } = scratch;
+    column_sums.clear();
+    column_sums.resize(ctx.channels * ctx.sw, 0.0);
+    column_sq_sums.clear();
+    column_sq_sums.resize(ctx.sw, 0.0);
+    window_sums.clear();
+    window_sums.resize(ctx.channels, 0.0);
+
+    let screen_planes = &ctx.screen.planes;
+    let sw = ctx.sw;
+    let tw = ctx.tw;
+    let th = ctx.th;
+    let channels = ctx.channels;
+    let template_pixels = ctx.template_pixels;
+    let template_norm = ctx.tpl.template_norm;
+    let template_planes = &ctx.tpl.template_planes;
+    let row_remaining_bound_suffix = &ctx.tpl.row_remaining_bound_suffix;
+
+    for row in start_y..start_y + th {
+        let row_start = row * sw;
+        for channel in 0..channels {
+            let src = &screen_planes[channel][row_start..row_start + sw];
+            let dst = &mut column_sums[channel * sw..(channel + 1) * sw];
+            add_column_sums_row(src, dst);
+        }
+        add_column_sq_sums_row(screen_planes, row_start, sw, column_sq_sums);
+    }
+
+    let mut best: Option<(usize, usize, f64)> = None;
+    for y in start_y..=end_y {
+        for (channel, sum) in window_sums.iter_mut().enumerate() {
+            let col = &column_sums[channel * sw..(channel + 1) * sw];
+            *sum = col[0..tw].iter().sum::<f64>();
+        }
+        let mut window_sq = column_sq_sums[0..tw].iter().sum::<f64>();
+        for x in 0..=ctx.max_x {
+            if x > 0 {
+                let outgoing = x - 1;
+                let incoming = outgoing + tw;
+                for (channel, sum) in window_sums.iter_mut().enumerate() {
+                    let col = &column_sums[channel * sw..(channel + 1) * sw];
+                    *sum += col[incoming] - col[outgoing];
+                }
+                window_sq += column_sq_sums[incoming] - column_sq_sums[outgoing];
+            }
+            let mean_sq = window_sums
+                .iter()
+                .map(|sum| sum * sum / template_pixels)
+                .sum::<f64>();
+            let energy = (window_sq - mean_sq).max(0.0);
+            let denominator = (energy * template_norm).sqrt();
+            if denominator <= 1e-12 {
+                if best.is_none_or(|(_, _, best_score)| 0.0 > best_score) {
+                    best = Some((x, y, 0.0));
+                }
+                continue;
+            }
+            let prune_limit = if ctx.prune {
+                let required = ctx.threshold * denominator;
+                let limit =
+                    required * (1.0 - PRUNE_THRESHOLD_RELATIVE_MARGIN) - PRUNE_BOUND_ABSOLUTE_SLACK;
+                if ctx.total_upper_bound < limit {
+                    continue;
+                }
+                limit
+            } else {
+                0.0
+            };
+            let mut numerator = 0.0f64;
+            let mut pruned = false;
+            'channels: for (channel, tpl_plane) in template_planes.iter().enumerate() {
+                let screen_plane = &screen_planes[channel];
+                let suffix_base = channel * th;
+                let mut screen_start = y * sw + x;
+                for (ty, tpl_row) in tpl_plane.chunks_exact(tw).enumerate() {
+                    let screen_row = &screen_plane[screen_start..screen_start + tw];
+                    for (t_value, s_value) in tpl_row.iter().zip(screen_row.iter()) {
+                        numerator += t_value * f64::from(*s_value);
+                    }
+                    if ctx.prune && ((ty + 1) % PRUNE_ROW_CHUNK == 0 || ty + 1 == th) {
+                        let remaining_bound = row_remaining_bound_suffix[suffix_base + ty + 1];
+                        if numerator + remaining_bound < prune_limit {
+                            pruned = true;
+                            break 'channels;
+                        }
+                    }
+                    screen_start += sw;
+                }
+            }
+            if pruned {
+                continue;
+            }
+            let score = numerator / denominator;
+            if best.is_none_or(|(_, _, best_score)| score > best_score) {
+                best = Some((x, y, score));
+            }
+        }
+        if y < end_y {
+            for channel in 0..channels {
+                let plane = &screen_planes[channel];
+                let outgoing = &plane[y * sw..(y + 1) * sw];
+                let incoming = &plane[(y + th) * sw..(y + th + 1) * sw];
+                let dst = &mut column_sums[channel * sw..(channel + 1) * sw];
+                for (sum, (out_value, in_value)) in
+                    dst.iter_mut().zip(outgoing.iter().zip(incoming.iter()))
+                {
+                    *sum += f64::from(*in_value) - f64::from(*out_value);
+                }
+            }
+            slide_column_sq_sums_row(screen_planes, y * sw, (y + th) * sw, sw, column_sq_sums);
+        }
+    }
+    best
+}
+
+fn match_full(
+    screen: &MatchImage,
+    tpl: &PreparedVariant,
+    threshold: f64,
+) -> Option<(usize, usize, f64)> {
     let tpl_image = &tpl.image;
     if tpl_image.width == 0
         || tpl_image.height == 0
@@ -443,122 +754,59 @@ fn match_full(screen: &MatchImage, tpl: &PreparedVariant) -> Option<(usize, usiz
     let sh = screen.height;
     let channels = tpl_image.channels;
     let template_pixels = (tw * th) as f64;
-    let template_planes = &tpl.template_planes;
-    let template_norm = tpl.template_norm;
-
     let max_y = sh - th;
     let max_x = sw - tw;
-    let block_rows = 32usize;
-    let starts: Vec<usize> = (0..=max_y).step_by(block_rows).collect();
-    let blocks: Vec<Option<(usize, usize, f64)>> = starts
-        .par_iter()
-        .map(|&start_y| {
-            let end_y = (start_y + block_rows - 1).min(max_y);
+    let total_upper_bound = tpl
+        .row_remaining_bound_suffix
+        .first()
+        .copied()
+        .unwrap_or(remaining_numerator_bound(0.0));
+    let ctx = MatchContext {
+        screen,
+        tpl,
+        sw,
+        tw,
+        th,
+        channels,
+        max_x,
+        template_pixels,
+        prune: threshold > 0.0,
+        threshold,
+        total_upper_bound,
+    };
+    let num_blocks = max_y / BLOCK_ROWS + 1;
+    let positions = (max_x + 1).saturating_mul(max_y + 1);
+    let template_elements = tw.saturating_mul(th).saturating_mul(channels);
+    let work = positions.saturating_mul(template_elements);
+    let search_area = sw.saturating_mul(sh);
+    if search_area < MIN_PARALLEL_AREA || work < MIN_PARALLEL_WORK {
+        let mut best: Option<(usize, usize, f64)> = None;
+        MATCH_SCRATCH.with(|cell| {
+            let Ok(mut scratch) = cell.try_borrow_mut() else {
+                return;
+            };
+            for block_index in 0..num_blocks {
+                let start_y = block_index * BLOCK_ROWS;
+                let end_y = (start_y + BLOCK_ROWS - 1).min(max_y);
+                if let Some(block) = match_block(&ctx, start_y, end_y, &mut scratch) {
+                    if best.is_none_or(|(_, _, best_score)| block.2 > best_score) {
+                        best = Some(block);
+                    }
+                }
+            }
+        });
+        return best;
+    }
+    let blocks: Vec<Option<(usize, usize, f64)>> = (0..num_blocks)
+        .into_par_iter()
+        .map(|block_index| {
+            let start_y = block_index * BLOCK_ROWS;
+            let end_y = (start_y + BLOCK_ROWS - 1).min(max_y);
             MATCH_SCRATCH.with(|cell| {
                 let Ok(mut scratch) = cell.try_borrow_mut() else {
                     return None;
                 };
-                let MatchScratch {
-                    column_sums,
-                    column_sq_sums,
-                    window_sums,
-                } = &mut *scratch;
-                column_sums.clear();
-                column_sums.resize(channels * sw, 0.0);
-                column_sq_sums.clear();
-                column_sq_sums.resize(sw, 0.0);
-                window_sums.clear();
-                window_sums.resize(channels, 0.0);
-                for row in start_y..start_y + th {
-                    for channel in 0..channels {
-                        let plane = &screen.planes[channel];
-                        let src = &plane[row * sw..(row + 1) * sw];
-                        let dst = &mut column_sums[channel * sw..(channel + 1) * sw];
-                        for (sum, value) in dst.iter_mut().zip(src.iter()) {
-                            *sum += f64::from(*value);
-                        }
-                    }
-                    for (x, sq_sum) in column_sq_sums.iter_mut().enumerate() {
-                        let mut sq = 0.0f64;
-                        for channel in 0..channels {
-                            let value = f64::from(screen.planes[channel][row * sw + x]);
-                            sq += value * value;
-                        }
-                        *sq_sum += sq;
-                    }
-                }
-
-                let mut best: Option<(usize, usize, f64)> = None;
-                for y in start_y..=end_y {
-                    for (channel, sum) in window_sums.iter_mut().enumerate() {
-                        let col = &column_sums[channel * sw..(channel + 1) * sw];
-                        *sum = col[0..tw].iter().sum::<f64>();
-                    }
-                    let mut window_sq = column_sq_sums[0..tw].iter().sum::<f64>();
-                    for x in 0..=max_x {
-                        if x > 0 {
-                            let outgoing = x - 1;
-                            let incoming = outgoing + tw;
-                            for (channel, sum) in window_sums.iter_mut().enumerate() {
-                                let col = &column_sums[channel * sw..(channel + 1) * sw];
-                                *sum += col[incoming] - col[outgoing];
-                            }
-                            window_sq += column_sq_sums[incoming] - column_sq_sums[outgoing];
-                        }
-                        let mean_sq = window_sums
-                            .iter()
-                            .map(|sum| sum * sum / template_pixels)
-                            .sum::<f64>();
-                        let energy = (window_sq - mean_sq).max(0.0);
-                        let denominator = (energy * template_norm).sqrt();
-                        let score = if denominator <= 1e-12 {
-                            0.0
-                        } else {
-                            let mut numerator = 0.0f64;
-                            for (channel, tpl_plane) in template_planes.iter().enumerate() {
-                                let screen_plane = &screen.planes[channel];
-                                for ty in 0..th {
-                                    let tpl_row = &tpl_plane[ty * tw..(ty + 1) * tw];
-                                    let screen_row =
-                                        &screen_plane[(y + ty) * sw + x..(y + ty) * sw + x + tw];
-                                    for (t_value, s_value) in tpl_row.iter().zip(screen_row.iter())
-                                    {
-                                        numerator += t_value * f64::from(*s_value);
-                                    }
-                                }
-                            }
-                            numerator / denominator
-                        };
-                        if best.is_none_or(|(_, _, best_score)| score > best_score) {
-                            best = Some((x, y, score));
-                        }
-                    }
-                    if y < end_y {
-                        for channel in 0..channels {
-                            let plane = &screen.planes[channel];
-                            let outgoing = &plane[y * sw..(y + 1) * sw];
-                            let incoming = &plane[(y + th) * sw..(y + th + 1) * sw];
-                            let dst = &mut column_sums[channel * sw..(channel + 1) * sw];
-                            for (sum, (out_value, in_value)) in
-                                dst.iter_mut().zip(outgoing.iter().zip(incoming.iter()))
-                            {
-                                *sum += f64::from(*in_value) - f64::from(*out_value);
-                            }
-                        }
-                        for (x, sq_sum) in column_sq_sums.iter_mut().enumerate() {
-                            let mut outgoing_sq = 0.0f64;
-                            let mut incoming_sq = 0.0f64;
-                            for channel in 0..channels {
-                                let out_value = f64::from(screen.planes[channel][y * sw + x]);
-                                let in_value = f64::from(screen.planes[channel][(y + th) * sw + x]);
-                                outgoing_sq += out_value * out_value;
-                                incoming_sq += in_value * in_value;
-                            }
-                            *sq_sum += incoming_sq - outgoing_sq;
-                        }
-                    }
-                }
-                best
+                match_block(&ctx, start_y, end_y, &mut scratch)
             })
         })
         .collect();
@@ -583,9 +831,11 @@ fn match_single_scale(
         || tpl_image.height == 0
         || screen.full.width < tpl_image.width
         || screen.full.height < tpl_image.height
+        || screen.full.channels != tpl_image.channels
     {
         return None;
     }
+    let coarse_threshold = confidence - COARSE_GATE_OFFSET;
     if coarse && screen.full.width * screen.full.height > COARSE_AREA_LIMIT {
         let small_screen = screen.half();
         let small_tpl = tpl.half();
@@ -593,8 +843,8 @@ fn match_single_scale(
         if small_screen.width >= small_tpl_image.width
             && small_screen.height >= small_tpl_image.height
         {
-            if let Some((sx, sy, score)) = match_full(small_screen, small_tpl) {
-                if score >= confidence - COARSE_GATE_OFFSET {
+            if let Some((sx, sy, score)) = match_full(small_screen, small_tpl, coarse_threshold) {
+                if score >= coarse_threshold {
                     let cx = (sx as f64 / 0.5) as i64;
                     let cy = (sy as f64 / 0.5) as i64;
                     let screen_w = screen.full.width as i64;
@@ -609,7 +859,7 @@ fn match_single_scale(
                     let crop_h = (y1 - y0).max(0) as usize;
                     if crop_w >= tpl_image.width && crop_h >= tpl_image.height {
                         let crop = screen.full.crop(x0 as usize, y0 as usize, crop_w, crop_h);
-                        if let Some((rx, ry, refined)) = match_full(&crop, &tpl.base) {
+                        if let Some((rx, ry, refined)) = match_full(&crop, &tpl.base, confidence) {
                             if refined >= confidence {
                                 return Some((x0 as usize + rx, y0 as usize + ry, refined));
                             }
@@ -622,7 +872,7 @@ fn match_single_scale(
             }
         }
     }
-    match_full(&screen.full, &tpl.base).filter(|(_, _, score)| *score >= confidence)
+    match_full(&screen.full, &tpl.base, confidence).filter(|(_, _, score)| *score >= confidence)
 }
 
 pub fn find_template_prepared(
@@ -635,6 +885,7 @@ pub fn find_template_prepared(
         || template.height == 0
         || screen.full.width < template.width as usize
         || screen.full.height < template.height as usize
+        || screen.full.channels != template.base.base.image.channels
     {
         return None;
     }
@@ -910,5 +1161,61 @@ mod tests {
                 );
             }
         }
+    }
+
+    #[test]
+    fn pruning_preserves_qualifying_candidates_and_boundary() {
+        let mut scene = noise_image(120, 100, 0x9E37_79B9);
+        let patch = noise_image(20, 20, 0x1234_5678);
+        for (px, py, pixel) in patch.enumerate_pixels() {
+            scene.put_pixel(50 + px, 40 + py, *pixel);
+        }
+        for grayscale in [true, false] {
+            let screen = PreparedScreen::new(&scene, grayscale);
+            let template = PreparedTemplate::from_rgb(&patch, grayscale, None);
+            let unpruned =
+                match_full(&screen.full, &template.base.base, 0.0).expect("unpruned best");
+            assert_eq!((unpruned.0, unpruned.1), (50, 40));
+            let confidences = [0.0, 0.1, 0.5, 0.8, 0.95, 1.0, unpruned.2, unpruned.2 + 1e-6];
+            for confidence in confidences {
+                let pruned = match_full(&screen.full, &template.base.base, confidence);
+                if unpruned.2 >= confidence {
+                    assert_eq!(
+                        pruned.map(|(x, y, score)| (x, y, score.to_bits())),
+                        Some((unpruned.0, unpruned.1, unpruned.2.to_bits())),
+                        "confidence {confidence}"
+                    );
+                } else if let Some((_, _, score)) = pruned {
+                    assert!(score < confidence, "confidence {confidence}");
+                }
+            }
+            let found = find_template_prepared(&screen, &template, unpruned.2, false);
+            assert_eq!(
+                found.map(|(score, pos)| (score.to_bits(), pos)),
+                Some((unpruned.2.to_bits(), [50, 40]))
+            );
+            assert!(find_template_prepared(&screen, &template, unpruned.2 + 1e-6, false).is_none());
+        }
+    }
+
+    #[test]
+    fn pruning_no_match_and_flat_images() {
+        let scene = noise_image(120, 100, 0xAAAA_5555);
+        let template = noise_image(20, 20, 0x5555_AAAA);
+        let screen = PreparedScreen::new(&scene, true);
+        let prepared = PreparedTemplate::from_rgb(&template, true, None);
+        let unpruned = match_full(&screen.full, &prepared.base.base, 0.0).expect("some candidate");
+        assert!(unpruned.2 < 0.85, "unrelated score {}", unpruned.2);
+        assert!(match_full(&screen.full, &prepared.base.base, 0.85).is_none());
+        assert!(find_template(&scene, &template, 0.85, true, false).is_none());
+
+        let flat_scene = RgbImage::from_pixel(60, 50, Rgb([10, 20, 30]));
+        let flat_template = RgbImage::from_pixel(8, 8, Rgb([10, 20, 30]));
+        let flat = find_template(&flat_scene, &flat_template, 0.0, true, false);
+        assert_eq!(
+            flat.map(|(score, pos)| (score.to_bits(), pos)),
+            Some((0.0f64.to_bits(), [0, 0]))
+        );
+        assert!(find_template(&flat_scene, &flat_template, 0.5, true, false).is_none());
     }
 }
