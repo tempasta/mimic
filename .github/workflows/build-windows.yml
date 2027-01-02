@@ -49,10 +49,17 @@ jobs:
       - name: Build Tauri bundle
         run: npm run tauri build
 
-      # The in-app updater downloads a Windows zip asset and swaps the exe.
-      - name: Package updater zip
+      # Collect the NSIS setup and the updater zip with stable asset names.
+      - name: Package release assets
         run: |
           New-Item -ItemType Directory -Force -Path build | Out-Null
+          $installer = Get-ChildItem -Path "src-tauri/target/release/bundle/nsis/*.exe" -File | Select-Object -First 1
+          if (-not $installer) {
+            throw "Tauri did not produce an NSIS setup executable."
+          }
+          Copy-Item `
+            -LiteralPath $installer.FullName `
+            -Destination "build/Mimic-$env:RELEASE_VERSION-windows-setup.exe"
           Compress-Archive `
             -LiteralPath "src-tauri/target/release/mimic.exe" `
             -DestinationPath "build/Mimic-$env:RELEASE_VERSION-windows.zip" `
@@ -63,7 +70,7 @@ jobs:
         with:
           name: mimic-windows-${{ github.ref_name }}
           path: |
-            src-tauri/target/release/bundle/nsis/*.exe
+            build/Mimic-${{ github.ref_name }}-windows-setup.exe
             src-tauri/target/release/mimic.exe
             build/Mimic-${{ github.ref_name }}-windows.zip
           if-no-files-found: error
@@ -73,7 +80,7 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           files: |
-            src-tauri/target/release/bundle/nsis/*.exe
+            build/Mimic-${{ github.ref_name }}-windows-setup.exe
             build/Mimic-${{ github.ref_name }}-windows.zip
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
