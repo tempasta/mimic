@@ -191,7 +191,7 @@ fn perform_exe_update_inner(
     tmp_dir: &Path,
     status_cb: &dyn Fn(&str),
     progress_cb: &dyn Fn(u64, u64),
-) -> Result<(bool, String, bool), String> {
+) -> Result<(bool, String, bool, bool), String> {
     let exe_path = env::current_exe().map_err(|error| error.to_string())?;
     let exe_path_text = exe_path.to_string_lossy().to_string();
     let exe_dir = exe_path
@@ -227,6 +227,7 @@ fn perform_exe_update_inner(
             false,
             "no executable found in the update package".to_string(),
             true,
+            false,
         ));
     };
     let new_exe = tmp_dir.join("Mimic-New.exe");
@@ -242,7 +243,12 @@ fn perform_exe_update_inner(
     if fs::rename(&exe_path, &old_path).is_err() {
         let fallback = exe_dir.join("Mimic-New.exe");
         if fs::rename(&new_exe, &fallback).is_err() {
-            return Ok((false, "could not write the update file".to_string(), true));
+            return Ok((
+                false,
+                "could not write the update file".to_string(),
+                true,
+                false,
+            ));
         }
         return Ok((
             true,
@@ -251,28 +257,39 @@ fn perform_exe_update_inner(
                 exe_name
             ),
             false,
+            false,
         ));
     }
     if fs::rename(&new_exe, &exe_path).is_err() {
         let _ = fs::rename(&old_path, &exe_path);
-        return Ok((false, "could not install the update".to_string(), true));
+        return Ok((
+            false,
+            "could not install the update".to_string(),
+            true,
+            false,
+        ));
     }
-    Ok((true, "Update downloaded. Restart Mimic.".to_string(), false))
+    Ok((
+        true,
+        "Update downloaded. Restart Mimic.".to_string(),
+        false,
+        true,
+    ))
 }
 
-/// Download and swap the frozen executable; ``(ok, message, start_app)``.
+/// Download and swap the frozen executable; ``(ok, message, start_app, restart_required)``.
 pub fn perform_exe_update(
     info: &ReleaseAsset,
     status_cb: &dyn Fn(&str),
     progress_cb: &dyn Fn(u64, u64),
-) -> (bool, String, bool) {
+) -> (bool, String, bool, bool) {
     let nanos = SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .map(|duration| duration.as_nanos())
         .unwrap_or(0);
     let tmp_dir = env::temp_dir().join(format!("mimic-update-{}-{}", std::process::id(), nanos));
     if let Err(error) = fs::create_dir_all(&tmp_dir) {
-        return (false, error.to_string(), true);
+        return (false, error.to_string(), true, false);
     }
     let result = perform_exe_update_inner(info, &tmp_dir, status_cb, progress_cb);
     let _ = fs::remove_dir_all(&tmp_dir);
@@ -284,7 +301,7 @@ pub fn perform_exe_update(
             } else {
                 message
             };
-            (false, text, true)
+            (false, text, true, false)
         }
     }
 }
@@ -331,6 +348,7 @@ fn check_exe(app: &AppHandle, state: &mut UpdaterState) {
     state.current_label = format!("v{}", APP_VERSION);
     state.latest_label = Some(format!("v{}", info.version));
     state.can_update = true;
+    state.restart_required = false;
     state.phase = "available".to_string();
     if let Ok(mut slot) = pending_slot().lock() {
         *slot = Some(info);
@@ -370,13 +388,15 @@ fn run_exe_update(app: AppHandle, info: ReleaseAsset) {
         };
         publish(&app_progress, &snapshot);
     };
-    let (ok, message, _start_app) = perform_exe_update(&info, &status_cb, &progress_cb);
+    let (ok, message, _start_app, restart_required) =
+        perform_exe_update(&info, &status_cb, &progress_cb);
     let mut state = shared
         .lock()
         .map(|slot| slot.clone())
         .unwrap_or_else(|_| read_state(&app));
     state.can_update = false;
     state.progress = None;
+    state.restart_required = ok && restart_required;
     if ok {
         state.phase = "done".to_string();
         state.status = message;
@@ -401,6 +421,7 @@ fn run_startup_check(app: &AppHandle) {
             latest_label: None,
             progress: None,
             can_update: false,
+            restart_required: false,
             error: None,
         };
         publish(app, &state);
@@ -416,6 +437,7 @@ fn run_startup_check(app: &AppHandle) {
         latest_label: None,
         progress: None,
         can_update: false,
+        restart_required: false,
         error: None,
     };
     publish(app, &state);
@@ -437,6 +459,7 @@ pub fn begin_update(app: &AppHandle) -> UpdaterState {
     };
     let mut state = read_state(app);
     state.can_update = false;
+    state.restart_required = false;
     state.error = None;
     state.phase = "downloading".to_string();
     state.status = "Downloading update\u{2026}".to_string();
@@ -458,6 +481,7 @@ pub fn skip_update(app: &AppHandle) -> UpdaterState {
     state.phase = "idle".to_string();
     state.status = String::new();
     state.can_update = false;
+    state.restart_required = false;
     state.progress = None;
     state.error = None;
     publish(app, &state);
@@ -504,5 +528,18 @@ mod tests {
         assert!(exe_update_available(&release, "1.3.0"));
         assert!(!exe_update_available(&release, "1.10.0"));
         assert!(!exe_update_available(&json!({}), "1.3.0"));
+    }
+
+    #[test]
+    fn app_version_tracks_cargo_manifest() {
+        assert_eq!(APP_VERSION, env!("CARGO_PKG_VERSION"));
+        assert_eq!(
+            current_version_label(),
+            format!("v{}", env!("CARGO_PKG_VERSION"))
+        );
+        assert!(!exe_update_available(
+            &json!({"tag_name": current_version_label()}),
+            APP_VERSION
+        ));
     }
 }

@@ -122,7 +122,8 @@ pub fn run() {
             commands::save_log,
             commands::get_updater_state,
             commands::start_update,
-            commands::skip_update
+            commands::skip_update,
+            commands::restart_app
         ])
         .run(tauri::generate_context!());
     if let Err(error) = result {

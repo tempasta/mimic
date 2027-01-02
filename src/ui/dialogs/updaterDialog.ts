@@ -9,7 +9,7 @@ import type { UpdaterState } from "../../types";
 import { openModal } from "./modal";
 
 function isActiveUpdater(updater: UpdaterState): boolean {
-  if (updater.can_update) {
+  if (updater.can_update || updater.restart_required) {
     return true;
   }
   const phase = (updater.phase || "").toLowerCase();
@@ -56,7 +56,24 @@ export function maybeOpenUpdaterDialog(): void {
     const phase = (updater.phase || "").toLowerCase();
     const finished = ["done", "complete", "completed", "installed", "failed", "error"].includes(phase);
     const footer: HTMLElement[] = [];
-    if (updater.can_update && !updating && !finished) {
+    if (updater.restart_required) {
+      footer.push(
+        button(
+          "Close",
+          () => {
+            handle.close();
+          },
+          { variant: "ghost", iconName: "x" },
+        ),
+        button(
+          "Restart",
+          () => {
+            void restart();
+          },
+          { variant: "primary", iconName: "rotate-cw" },
+        ),
+      );
+    } else if (updater.can_update && !updating && !finished) {
       footer.push(
         button(
           "Skip",
@@ -112,6 +129,15 @@ export function maybeOpenUpdaterDialog(): void {
       errorNode.textContent = errorMessage(error);
       errorNode.classList.remove("hidden");
       render();
+    }
+  };
+
+  const restart = async () => {
+    try {
+      await api.restartApp();
+    } catch (error) {
+      errorNode.textContent = errorMessage(error);
+      errorNode.classList.remove("hidden");
     }
   };
 

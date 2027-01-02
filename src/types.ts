@@ -159,6 +159,7 @@ export interface UpdaterState {
   latest_label: string | null;
   progress: number | null;
   can_update: boolean;
+  restart_required: boolean;
   error: string | null;
 }
 

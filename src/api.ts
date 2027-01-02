@@ -250,5 +250,6 @@ export const saveLog = (path: string) => invokeCmd<void>("save_log", { path });
 export const getUpdaterState = () => invokeCmd<UpdaterState>("get_updater_state");
 export const startUpdate = () => invokeCmd<UpdaterState>("start_update");
 export const skipUpdate = () => invokeCmd<void>("skip_update");
+export const restartApp = () => invokeCmd<void>("restart_app");
 
 export type { LabeledKey };

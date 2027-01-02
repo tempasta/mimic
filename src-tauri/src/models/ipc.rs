@@ -106,6 +106,7 @@ pub struct UpdaterState {
     pub latest_label: Option<String>,
     pub progress: Option<f64>,
     pub can_update: bool,
+    pub restart_required: bool,
     pub error: Option<String>,
 }
 
@@ -118,6 +119,7 @@ impl Default for UpdaterState {
             latest_label: None,
             progress: None,
             can_update: false,
+            restart_required: false,
             error: None,
         }
     }

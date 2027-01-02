@@ -1,5 +1,5 @@
 pub const APP_NAME: &str = "Mimic";
-pub const APP_VERSION: &str = "2.0.0";
+pub const APP_VERSION: &str = env!("CARGO_PKG_VERSION");
 
 pub const FULL_MONITOR_TARGET: &str = "Full Monitor";
 pub const DEFAULT_MONITOR_TARGET: &str = "Default Monitor";

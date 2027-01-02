@@ -89,6 +89,7 @@ export function defaultUpdater(): UpdaterState {
     latest_label: null,
     progress: null,
     can_update: false,
+    restart_required: false,
     error: null,
   };
 }
