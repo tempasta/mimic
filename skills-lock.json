@@ -1,0 +1,19 @@
+{
+  "skills": {
+    "m10-performance": {
+      "commit": "5c40d3ad785193231b7d0dbfb8e1eb447e5edd94",
+      "computedHash": "d936b9cbe295fb83726654a3882cf3d46fee6a0966ed672489863847cdeb51d7",
+      "skillPath": "skills/m10-performance/SKILL.md",
+      "source": "actionbook/rust-skills",
+      "sourceType": "github"
+    },
+    "rust": {
+      "commit": "fc98f3163f267aefb4da18051c04c16236cf402a",
+      "computedHash": "e0a03f1d33629505126cc0392426db0bb65e07ab9c0ff179008925b75531e510",
+      "skillPath": "skills/rust/SKILL.md",
+      "source": "joshuadavidthomas/agent-skills",
+      "sourceType": "github"
+    }
+  },
+  "version": 2
+}
