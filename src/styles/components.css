@@ -797,19 +797,42 @@
 }
 
 /* --------------------------------------------------------- Macro header */
+.macro-header-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.macro-field {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.macro-field .field-label {
+  white-space: nowrap;
+}
+
 .macro-header .name-input {
   width: 220px;
   font-weight: 600;
 }
 
 .macro-header .mode-select {
-  width: 150px;
+  width: 170px;
 }
 
-.macro-header .header-sep {
-  width: 1px;
-  height: 22px;
-  background: var(--border-color);
+.macro-header-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex: 0 0 auto;
+}
+
+.macro-header-actions .btn {
+  flex: 0 0 auto;
 }
 
 .dirty-dot {

@@ -1,6 +1,6 @@
 // Sticky macro header: name, trigger type, live state badge and run controls.
 
-import { button, el, wrapSelect } from "../lib/dom";
+import { button, cardTitle, el, wrapSelect } from "../lib/dom";
 import { icon } from "../icons";
 import { triggerModesFromStore } from "../lib/actions";
 import { markMacroEdited } from "../lib/macroEdit";
@@ -31,6 +31,7 @@ export function mountMacroHeader(container: HTMLElement): void {
 
   const nameInput = el("input", {
     type: "text",
+    id: "macro-name-input",
     class: "input name-input",
     ariaLabel: "Macro name",
     title: "Macro name",
@@ -65,6 +66,7 @@ export function mountMacroHeader(container: HTMLElement): void {
     { iconName: "skip-forward" },
   );
   const modeSelect = el("select", {
+    id: "macro-mode-select",
     class: "select mode-select",
     ariaLabel: "Trigger type",
     title: "Trigger type",
@@ -100,16 +102,26 @@ export function mountMacroHeader(container: HTMLElement): void {
   });
 
   container.replaceChildren(
-    nameInput,
-    dirtyDot,
-    el("span", { class: "header-sep" }),
-    el("span", { class: "field-label", text: "Trigger Type:" }),
-    wrapSelect(modeSelect),
-    el("span", { class: "header-sep" }),
-    badge,
-    el("div", { class: "spacer" }),
-    startStopBtn,
-    runOnceBtn,
+    cardTitle("Macro", badge),
+    el(
+      "div",
+      { class: "macro-header-row" },
+      el(
+        "div",
+        { class: "macro-field" },
+        el("label", { class: "field-label", for: "macro-name-input", text: "Name:" }),
+        nameInput,
+        dirtyDot,
+      ),
+      el(
+        "div",
+        { class: "macro-field" },
+        el("label", { class: "field-label", for: "macro-mode-select", text: "Trigger Type:" }),
+        wrapSelect(modeSelect),
+      ),
+      el("div", { class: "spacer" }),
+      el("div", { class: "macro-header-actions" }, startStopBtn, runOnceBtn),
+    ),
   );
 
   const update = () => {
