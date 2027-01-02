@@ -1,5 +1,5 @@
 // TypeScript mirrors of the Rust IPC and storage structs (snake_case fields).
-// Keep in sync with src-tauri/src/models/*.rs and PORTING.md section 10.
+// Keep in sync with src-tauri/src/models/*.rs.
 
 export type JsonValue =
   | string
