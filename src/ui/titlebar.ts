@@ -67,7 +67,7 @@ export function mountTitlebar(container: HTMLElement): void {
             attrs: { src: logoUrl, alt: "", draggable: "false" },
           }),
           el("span", {
-            text: state.appVersion ? `Mimic v${state.appVersion}` : "Mimic",
+            text: state.appVersion ? `Mimic v${state.appVersion} (Test Build)` : "Mimic",
             attrs: { "data-tauri-drag-region": true },
           }),
         ),
