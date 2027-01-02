@@ -467,11 +467,12 @@ impl Worker {
         confidence: f64,
     ) -> Option<[i32; 2]> {
         let abs = crate::paths::abs_path(template_path);
-        let template = matcher::load_template(&abs).ok()?;
-        let frame = self.get_frame(target_win).ok().flatten()?;
         let (grayscale, multi_scale) = self.matching_options();
+        let template = matcher::load_prepared_template(&abs, grayscale).ok()?;
+        let frame = self.get_frame(target_win).ok().flatten()?;
+        let prepared_screen = matcher::PreparedScreen::new(&frame.image, grayscale);
         let (score, position) =
-            matcher::find_template(&frame.image, &template, confidence, grayscale, multi_scale)?;
+            matcher::find_template_prepared(&prepared_screen, &template, confidence, multi_scale)?;
         let _ = score;
         let (tw, th) = template.dimensions();
         Some([

@@ -57,17 +57,25 @@ impl Default for MacroTrigger {
 }
 
 impl MacroTrigger {
-    pub fn all_templates(&self) -> Vec<String> {
-        let mut out = Vec::new();
+    pub fn all_template_refs(&self) -> Vec<&str> {
+        let mut out: Vec<&str> = Vec::new();
         if !self.template_path.is_empty() {
-            out.push(self.template_path.clone());
+            out.push(self.template_path.as_str());
         }
         for path in &self.template_paths {
-            if !path.is_empty() && !out.contains(path) {
-                out.push(path.clone());
+            let path = path.as_str();
+            if !path.is_empty() && !out.contains(&path) {
+                out.push(path);
             }
         }
         out
+    }
+
+    pub fn all_templates(&self) -> Vec<String> {
+        self.all_template_refs()
+            .into_iter()
+            .map(str::to_string)
+            .collect()
     }
 
     pub fn is_monitor_target(&self) -> bool {

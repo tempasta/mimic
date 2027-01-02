@@ -1,5 +1,6 @@
 //! Pure-Rust template matching with OpenCV TM_CCOEFF_NORMED semantics.
 
+use std::cell::RefCell;
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, OnceLock};
@@ -15,7 +16,9 @@ const MULTI_SCALE_FACTORS: [f64; 2] = [0.9, 1.1];
 
 struct CachedTemplate {
     mtime: SystemTime,
+    len: u64,
     image: Arc<RgbImage>,
+    prepared: [Option<Arc<PreparedTemplate>>; 2],
 }
 
 fn template_cache() -> &'static Mutex<HashMap<PathBuf, CachedTemplate>> {
@@ -29,18 +32,18 @@ pub fn clear_template_cache() {
     }
 }
 
-pub fn load_template_arc(path: &Path) -> Result<Arc<RgbImage>, String> {
+fn load_cached_image(path: &Path) -> Result<(PathBuf, SystemTime, u64, Arc<RgbImage>), String> {
     if path.as_os_str().is_empty() {
         return Err("Template path is empty.".to_string());
     }
     let absolute = std::fs::canonicalize(path).map_err(|error| error.to_string())?;
-    let mtime = std::fs::metadata(&absolute)
-        .and_then(|metadata| metadata.modified())
-        .map_err(|error| error.to_string())?;
+    let metadata = std::fs::metadata(&absolute).map_err(|error| error.to_string())?;
+    let mtime = metadata.modified().map_err(|error| error.to_string())?;
+    let len = metadata.len();
     if let Ok(cache) = template_cache().lock() {
         if let Some(entry) = cache.get(&absolute) {
-            if entry.mtime == mtime {
-                return Ok(Arc::clone(&entry.image));
+            if entry.mtime == mtime && entry.len == len {
+                return Ok((absolute, mtime, len, Arc::clone(&entry.image)));
             }
         }
     }
@@ -50,18 +53,58 @@ pub fn load_template_arc(path: &Path) -> Result<Arc<RgbImage>, String> {
     let image = Arc::new(image);
     if let Ok(mut cache) = template_cache().lock() {
         cache.insert(
-            absolute,
+            absolute.clone(),
             CachedTemplate {
                 mtime,
+                len,
                 image: Arc::clone(&image),
+                prepared: [None, None],
             },
         );
     }
-    Ok(image)
+    Ok((absolute, mtime, len, image))
+}
+
+pub fn load_template_arc(path: &Path) -> Result<Arc<RgbImage>, String> {
+    load_cached_image(path).map(|(_, _, _, image)| image)
 }
 
 pub fn load_template(path: &Path) -> Result<RgbImage, String> {
     load_template_arc(path).map(|image| image.as_ref().clone())
+}
+
+pub fn load_prepared_template(
+    path: &Path,
+    grayscale: bool,
+) -> Result<Arc<PreparedTemplate>, String> {
+    let (absolute, mtime, len, image) = load_cached_image(path)?;
+    let index = usize::from(grayscale);
+    if let Ok(cache) = template_cache().lock() {
+        if let Some(entry) = cache.get(&absolute) {
+            if entry.mtime == mtime && entry.len == len {
+                if let Some(prepared) = &entry.prepared[index] {
+                    return Ok(Arc::clone(prepared));
+                }
+            }
+        }
+    }
+    let prepared = Arc::new(PreparedTemplate::from_rgb(
+        image.as_ref(),
+        grayscale,
+        Some(Arc::clone(&image)),
+    ));
+    if let Ok(mut cache) = template_cache().lock() {
+        if let Some(entry) = cache.get_mut(&absolute) {
+            if entry.mtime == mtime && entry.len == len {
+                if let Some(existing) = &entry.prepared[index] {
+                    return Ok(Arc::clone(existing));
+                }
+                entry.prepared[index] = Some(Arc::clone(&prepared));
+                return Ok(prepared);
+            }
+        }
+    }
+    Ok(prepared)
 }
 
 #[derive(Clone)]
@@ -250,31 +293,158 @@ impl MatchImage {
     }
 }
 
-fn match_full(screen: &MatchImage, tpl: &MatchImage) -> Option<(usize, usize, f64)> {
-    if tpl.width == 0
-        || tpl.height == 0
-        || screen.width < tpl.width
-        || screen.height < tpl.height
-        || screen.channels != tpl.channels
+struct PreparedVariant {
+    image: MatchImage,
+    template_planes: Vec<Vec<f64>>,
+    template_norm: f64,
+}
+
+impl PreparedVariant {
+    fn from_match_image(image: MatchImage) -> Self {
+        let template_pixels = (image.width * image.height) as f64;
+        let mut template_planes: Vec<Vec<f64>> = Vec::with_capacity(image.channels);
+        let mut template_norm = 0.0f64;
+        for channel in 0..image.channels {
+            let plane = &image.planes[channel];
+            let mean = plane.iter().map(|value| f64::from(*value)).sum::<f64>() / template_pixels;
+            let demeaned: Vec<f64> = plane.iter().map(|value| f64::from(*value) - mean).collect();
+            template_norm += demeaned.iter().map(|value| value * value).sum::<f64>();
+            template_planes.push(demeaned);
+        }
+        Self {
+            image,
+            template_planes,
+            template_norm,
+        }
+    }
+}
+
+struct PreparedTemplateVariant {
+    base: PreparedVariant,
+    half: OnceLock<PreparedVariant>,
+}
+
+impl PreparedTemplateVariant {
+    fn from_match_image(image: MatchImage) -> Self {
+        Self {
+            base: PreparedVariant::from_match_image(image),
+            half: OnceLock::new(),
+        }
+    }
+
+    fn half(&self) -> &PreparedVariant {
+        self.half
+            .get_or_init(|| PreparedVariant::from_match_image(self.base.image.resize_box_half()))
+    }
+}
+
+pub struct PreparedTemplate {
+    width: u32,
+    height: u32,
+    grayscale: bool,
+    image: Option<Arc<RgbImage>>,
+    base: PreparedTemplateVariant,
+    scale_09: OnceLock<PreparedTemplateVariant>,
+    scale_11: OnceLock<PreparedTemplateVariant>,
+}
+
+impl PreparedTemplate {
+    fn from_rgb(template: &RgbImage, grayscale: bool, image: Option<Arc<RgbImage>>) -> Self {
+        let width = template.width();
+        let height = template.height();
+        let match_image = MatchImage::from_rgb(template, grayscale);
+        Self {
+            width,
+            height,
+            grayscale,
+            image,
+            base: PreparedTemplateVariant::from_match_image(match_image),
+            scale_09: OnceLock::new(),
+            scale_11: OnceLock::new(),
+        }
+    }
+
+    pub fn dimensions(&self) -> (u32, u32) {
+        (self.width, self.height)
+    }
+
+    pub fn grayscale(&self) -> bool {
+        self.grayscale
+    }
+
+    pub fn rgb_image(&self) -> Option<&RgbImage> {
+        self.image.as_deref()
+    }
+
+    fn scale(&self, factor: f64) -> &PreparedTemplateVariant {
+        let slot = if factor < 1.0 {
+            &self.scale_09
+        } else {
+            &self.scale_11
+        };
+        slot.get_or_init(|| {
+            PreparedTemplateVariant::from_match_image(self.base.base.image.resize_template(factor))
+        })
+    }
+}
+
+pub struct PreparedScreen {
+    grayscale: bool,
+    full: MatchImage,
+    half: OnceLock<MatchImage>,
+}
+
+impl PreparedScreen {
+    pub fn new(screen: &RgbImage, grayscale: bool) -> Self {
+        Self {
+            grayscale,
+            full: MatchImage::from_rgb(screen, grayscale),
+            half: OnceLock::new(),
+        }
+    }
+
+    pub fn grayscale(&self) -> bool {
+        self.grayscale
+    }
+
+    pub fn dimensions(&self) -> (u32, u32) {
+        (self.full.width as u32, self.full.height as u32)
+    }
+
+    fn half(&self) -> &MatchImage {
+        self.half.get_or_init(|| self.full.resize_box_half())
+    }
+}
+
+#[derive(Default)]
+struct MatchScratch {
+    column_sums: Vec<f64>,
+    column_sq_sums: Vec<f64>,
+    window_sums: Vec<f64>,
+}
+
+thread_local! {
+    static MATCH_SCRATCH: RefCell<MatchScratch> = RefCell::new(MatchScratch::default());
+}
+
+fn match_full(screen: &MatchImage, tpl: &PreparedVariant) -> Option<(usize, usize, f64)> {
+    let tpl_image = &tpl.image;
+    if tpl_image.width == 0
+        || tpl_image.height == 0
+        || screen.width < tpl_image.width
+        || screen.height < tpl_image.height
+        || screen.channels != tpl_image.channels
     {
         return None;
     }
-    let tw = tpl.width;
-    let th = tpl.height;
+    let tw = tpl_image.width;
+    let th = tpl_image.height;
     let sw = screen.width;
     let sh = screen.height;
-    let channels = tpl.channels;
+    let channels = tpl_image.channels;
     let template_pixels = (tw * th) as f64;
-
-    let mut template_planes: Vec<Vec<f64>> = Vec::with_capacity(channels);
-    let mut template_norm = 0.0f64;
-    for channel in 0..channels {
-        let plane = &tpl.planes[channel];
-        let mean = plane.iter().map(|value| f64::from(*value)).sum::<f64>() / template_pixels;
-        let demeaned: Vec<f64> = plane.iter().map(|value| f64::from(*value) - mean).collect();
-        template_norm += demeaned.iter().map(|value| value * value).sum::<f64>();
-        template_planes.push(demeaned);
-    }
+    let template_planes = &tpl.template_planes;
+    let template_norm = tpl.template_norm;
 
     let max_y = sh - th;
     let max_x = sw - tw;
@@ -284,98 +454,112 @@ fn match_full(screen: &MatchImage, tpl: &MatchImage) -> Option<(usize, usize, f6
         .par_iter()
         .map(|&start_y| {
             let end_y = (start_y + block_rows - 1).min(max_y);
-            let mut column_sums = vec![0.0f64; channels * sw];
-            let mut column_sq_sums = vec![0.0f64; sw];
-            for row in start_y..start_y + th {
-                for channel in 0..channels {
-                    let plane = &screen.planes[channel];
-                    let src = &plane[row * sw..(row + 1) * sw];
-                    let dst = &mut column_sums[channel * sw..(channel + 1) * sw];
-                    for (sum, value) in dst.iter_mut().zip(src.iter()) {
-                        *sum += f64::from(*value);
-                    }
-                }
-                for (x, sq_sum) in column_sq_sums.iter_mut().enumerate() {
-                    let mut sq = 0.0f64;
-                    for channel in 0..channels {
-                        let value = f64::from(screen.planes[channel][row * sw + x]);
-                        sq += value * value;
-                    }
-                    *sq_sum += sq;
-                }
-            }
-
-            let mut best: Option<(usize, usize, f64)> = None;
-            for y in start_y..=end_y {
-                let mut window_sums = vec![0.0f64; channels];
-                for (channel, sum) in window_sums.iter_mut().enumerate() {
-                    let col = &column_sums[channel * sw..(channel + 1) * sw];
-                    *sum = col[0..tw].iter().sum::<f64>();
-                }
-                let mut window_sq = column_sq_sums[0..tw].iter().sum::<f64>();
-                for x in 0..=max_x {
-                    if x > 0 {
-                        let outgoing = x - 1;
-                        let incoming = outgoing + tw;
-                        for (channel, sum) in window_sums.iter_mut().enumerate() {
-                            let col = &column_sums[channel * sw..(channel + 1) * sw];
-                            *sum += col[incoming] - col[outgoing];
-                        }
-                        window_sq += column_sq_sums[incoming] - column_sq_sums[outgoing];
-                    }
-                    let mean_sq = window_sums
-                        .iter()
-                        .map(|sum| sum * sum / template_pixels)
-                        .sum::<f64>();
-                    let energy = (window_sq - mean_sq).max(0.0);
-                    let denominator = (energy * template_norm).sqrt();
-                    let score = if denominator <= 1e-12 {
-                        0.0
-                    } else {
-                        let mut numerator = 0.0f64;
-                        for (channel, tpl_plane) in template_planes.iter().enumerate() {
-                            let screen_plane = &screen.planes[channel];
-                            for ty in 0..th {
-                                let tpl_row = &tpl_plane[ty * tw..(ty + 1) * tw];
-                                let screen_row =
-                                    &screen_plane[(y + ty) * sw + x..(y + ty) * sw + x + tw];
-                                for (t_value, s_value) in tpl_row.iter().zip(screen_row.iter()) {
-                                    numerator += t_value * f64::from(*s_value);
-                                }
-                            }
-                        }
-                        numerator / denominator
-                    };
-                    if best.is_none_or(|(_, _, best_score)| score > best_score) {
-                        best = Some((x, y, score));
-                    }
-                }
-                if y < end_y {
+            MATCH_SCRATCH.with(|cell| {
+                let Ok(mut scratch) = cell.try_borrow_mut() else {
+                    return None;
+                };
+                let MatchScratch {
+                    column_sums,
+                    column_sq_sums,
+                    window_sums,
+                } = &mut *scratch;
+                column_sums.clear();
+                column_sums.resize(channels * sw, 0.0);
+                column_sq_sums.clear();
+                column_sq_sums.resize(sw, 0.0);
+                window_sums.clear();
+                window_sums.resize(channels, 0.0);
+                for row in start_y..start_y + th {
                     for channel in 0..channels {
                         let plane = &screen.planes[channel];
-                        let outgoing = &plane[y * sw..(y + 1) * sw];
-                        let incoming = &plane[(y + th) * sw..(y + th + 1) * sw];
+                        let src = &plane[row * sw..(row + 1) * sw];
                         let dst = &mut column_sums[channel * sw..(channel + 1) * sw];
-                        for (sum, (out_value, in_value)) in
-                            dst.iter_mut().zip(outgoing.iter().zip(incoming.iter()))
-                        {
-                            *sum += f64::from(*in_value) - f64::from(*out_value);
+                        for (sum, value) in dst.iter_mut().zip(src.iter()) {
+                            *sum += f64::from(*value);
                         }
                     }
                     for (x, sq_sum) in column_sq_sums.iter_mut().enumerate() {
-                        let mut outgoing_sq = 0.0f64;
-                        let mut incoming_sq = 0.0f64;
+                        let mut sq = 0.0f64;
                         for channel in 0..channels {
-                            let out_value = f64::from(screen.planes[channel][y * sw + x]);
-                            let in_value = f64::from(screen.planes[channel][(y + th) * sw + x]);
-                            outgoing_sq += out_value * out_value;
-                            incoming_sq += in_value * in_value;
+                            let value = f64::from(screen.planes[channel][row * sw + x]);
+                            sq += value * value;
                         }
-                        *sq_sum += incoming_sq - outgoing_sq;
+                        *sq_sum += sq;
                     }
                 }
-            }
-            best
+
+                let mut best: Option<(usize, usize, f64)> = None;
+                for y in start_y..=end_y {
+                    for (channel, sum) in window_sums.iter_mut().enumerate() {
+                        let col = &column_sums[channel * sw..(channel + 1) * sw];
+                        *sum = col[0..tw].iter().sum::<f64>();
+                    }
+                    let mut window_sq = column_sq_sums[0..tw].iter().sum::<f64>();
+                    for x in 0..=max_x {
+                        if x > 0 {
+                            let outgoing = x - 1;
+                            let incoming = outgoing + tw;
+                            for (channel, sum) in window_sums.iter_mut().enumerate() {
+                                let col = &column_sums[channel * sw..(channel + 1) * sw];
+                                *sum += col[incoming] - col[outgoing];
+                            }
+                            window_sq += column_sq_sums[incoming] - column_sq_sums[outgoing];
+                        }
+                        let mean_sq = window_sums
+                            .iter()
+                            .map(|sum| sum * sum / template_pixels)
+                            .sum::<f64>();
+                        let energy = (window_sq - mean_sq).max(0.0);
+                        let denominator = (energy * template_norm).sqrt();
+                        let score = if denominator <= 1e-12 {
+                            0.0
+                        } else {
+                            let mut numerator = 0.0f64;
+                            for (channel, tpl_plane) in template_planes.iter().enumerate() {
+                                let screen_plane = &screen.planes[channel];
+                                for ty in 0..th {
+                                    let tpl_row = &tpl_plane[ty * tw..(ty + 1) * tw];
+                                    let screen_row =
+                                        &screen_plane[(y + ty) * sw + x..(y + ty) * sw + x + tw];
+                                    for (t_value, s_value) in tpl_row.iter().zip(screen_row.iter())
+                                    {
+                                        numerator += t_value * f64::from(*s_value);
+                                    }
+                                }
+                            }
+                            numerator / denominator
+                        };
+                        if best.is_none_or(|(_, _, best_score)| score > best_score) {
+                            best = Some((x, y, score));
+                        }
+                    }
+                    if y < end_y {
+                        for channel in 0..channels {
+                            let plane = &screen.planes[channel];
+                            let outgoing = &plane[y * sw..(y + 1) * sw];
+                            let incoming = &plane[(y + th) * sw..(y + th + 1) * sw];
+                            let dst = &mut column_sums[channel * sw..(channel + 1) * sw];
+                            for (sum, (out_value, in_value)) in
+                                dst.iter_mut().zip(outgoing.iter().zip(incoming.iter()))
+                            {
+                                *sum += f64::from(*in_value) - f64::from(*out_value);
+                            }
+                        }
+                        for (x, sq_sum) in column_sq_sums.iter_mut().enumerate() {
+                            let mut outgoing_sq = 0.0f64;
+                            let mut incoming_sq = 0.0f64;
+                            for channel in 0..channels {
+                                let out_value = f64::from(screen.planes[channel][y * sw + x]);
+                                let in_value = f64::from(screen.planes[channel][(y + th) * sw + x]);
+                                outgoing_sq += out_value * out_value;
+                                incoming_sq += in_value * in_value;
+                            }
+                            *sq_sum += incoming_sq - outgoing_sq;
+                        }
+                    }
+                }
+                best
+            })
         })
         .collect();
 
@@ -389,35 +573,43 @@ fn match_full(screen: &MatchImage, tpl: &MatchImage) -> Option<(usize, usize, f6
 }
 
 fn match_single_scale(
-    screen: &MatchImage,
-    tpl: &MatchImage,
+    screen: &PreparedScreen,
+    tpl: &PreparedTemplateVariant,
     confidence: f64,
     coarse: bool,
 ) -> Option<(usize, usize, f64)> {
-    if tpl.width == 0 || tpl.height == 0 || screen.width < tpl.width || screen.height < tpl.height {
+    let tpl_image = &tpl.base.image;
+    if tpl_image.width == 0
+        || tpl_image.height == 0
+        || screen.full.width < tpl_image.width
+        || screen.full.height < tpl_image.height
+    {
         return None;
     }
-    if coarse && screen.width * screen.height > COARSE_AREA_LIMIT {
-        let small_screen = screen.resize_box_half();
-        let small_tpl = tpl.resize_box_half();
-        if small_screen.width >= small_tpl.width && small_screen.height >= small_tpl.height {
-            if let Some((sx, sy, score)) = match_full(&small_screen, &small_tpl) {
+    if coarse && screen.full.width * screen.full.height > COARSE_AREA_LIMIT {
+        let small_screen = screen.half();
+        let small_tpl = tpl.half();
+        let small_tpl_image = &small_tpl.image;
+        if small_screen.width >= small_tpl_image.width
+            && small_screen.height >= small_tpl_image.height
+        {
+            if let Some((sx, sy, score)) = match_full(small_screen, small_tpl) {
                 if score >= confidence - COARSE_GATE_OFFSET {
                     let cx = (sx as f64 / 0.5) as i64;
                     let cy = (sy as f64 / 0.5) as i64;
-                    let screen_w = screen.width as i64;
-                    let screen_h = screen.height as i64;
-                    let tpl_w = tpl.width as i64;
-                    let tpl_h = tpl.height as i64;
+                    let screen_w = screen.full.width as i64;
+                    let screen_h = screen.full.height as i64;
+                    let tpl_w = tpl_image.width as i64;
+                    let tpl_h = tpl_image.height as i64;
                     let x0 = (cx - COARSE_PAD).max(0);
                     let y0 = (cy - COARSE_PAD).max(0);
                     let x1 = (cx + tpl_w + COARSE_PAD).min(screen_w);
                     let y1 = (cy + tpl_h + COARSE_PAD).min(screen_h);
                     let crop_w = (x1 - x0).max(0) as usize;
                     let crop_h = (y1 - y0).max(0) as usize;
-                    if crop_w >= tpl.width && crop_h >= tpl.height {
-                        let crop = screen.crop(x0 as usize, y0 as usize, crop_w, crop_h);
-                        if let Some((rx, ry, refined)) = match_full(&crop, tpl) {
+                    if crop_w >= tpl_image.width && crop_h >= tpl_image.height {
+                        let crop = screen.full.crop(x0 as usize, y0 as usize, crop_w, crop_h);
+                        if let Some((rx, ry, refined)) = match_full(&crop, &tpl.base) {
                             if refined >= confidence {
                                 return Some((x0 as usize + rx, y0 as usize + ry, refined));
                             }
@@ -430,7 +622,39 @@ fn match_single_scale(
             }
         }
     }
-    match_full(screen, tpl).filter(|(_, _, score)| *score >= confidence)
+    match_full(&screen.full, &tpl.base).filter(|(_, _, score)| *score >= confidence)
+}
+
+pub fn find_template_prepared(
+    screen: &PreparedScreen,
+    template: &PreparedTemplate,
+    confidence: f64,
+    multi_scale: bool,
+) -> Option<(f64, [i32; 2])> {
+    if template.width == 0
+        || template.height == 0
+        || screen.full.width < template.width as usize
+        || screen.full.height < template.height as usize
+    {
+        return None;
+    }
+    if multi_scale {
+        if let Some((x, y, score)) = match_single_scale(screen, &template.base, confidence, true) {
+            return Some((score, [x as i32, y as i32]));
+        }
+        let mut best: Option<(usize, usize, f64)> = None;
+        for factor in MULTI_SCALE_FACTORS {
+            let resized = template.scale(factor);
+            if let Some((x, y, score)) = match_single_scale(screen, resized, confidence, true) {
+                if best.is_none_or(|(_, _, best_score)| score > best_score) {
+                    best = Some((x, y, score));
+                }
+            }
+        }
+        return best.map(|(x, y, score)| (score, [x as i32, y as i32]));
+    }
+    match_single_scale(screen, &template.base, confidence, true)
+        .map(|(x, y, score)| (score, [x as i32, y as i32]))
 }
 
 pub fn find_template(
@@ -447,29 +671,14 @@ pub fn find_template(
     {
         return None;
     }
-    let screen_image = MatchImage::from_rgb(screen, grayscale);
-    let template_image = MatchImage::from_rgb(template, grayscale);
-    if multi_scale {
-        if let Some((x, y, score)) =
-            match_single_scale(&screen_image, &template_image, confidence, true)
-        {
-            return Some((score, [x as i32, y as i32]));
-        }
-        let mut best: Option<(usize, usize, f64)> = None;
-        for factor in MULTI_SCALE_FACTORS {
-            let resized = template_image.resize_template(factor);
-            if let Some((x, y, score)) =
-                match_single_scale(&screen_image, &resized, confidence, true)
-            {
-                if best.is_none_or(|(_, _, best_score)| score > best_score) {
-                    best = Some((x, y, score));
-                }
-            }
-        }
-        return best.map(|(x, y, score)| (score, [x as i32, y as i32]));
-    }
-    match_single_scale(&screen_image, &template_image, confidence, true)
-        .map(|(x, y, score)| (score, [x as i32, y as i32]))
+    let prepared_screen = PreparedScreen::new(screen, grayscale);
+    let prepared_template = PreparedTemplate::from_rgb(template, grayscale, None);
+    find_template_prepared(
+        &prepared_screen,
+        &prepared_template,
+        confidence,
+        multi_scale,
+    )
 }
 
 #[cfg(test)]
@@ -601,11 +810,20 @@ mod tests {
         assert_eq!(found.map(|value| value.0), Some(0.0));
     }
 
-    #[test]
-    fn load_template_caches_by_path_and_mtime() {
-        let dir = std::env::temp_dir().join(format!("mimic-matcher-test-{}", std::process::id()));
+    static CACHE_TEST_LOCK: Mutex<()> = Mutex::new(());
+
+    fn temp_template_dir(label: &str) -> PathBuf {
+        let dir =
+            std::env::temp_dir().join(format!("mimic-matcher-{label}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).expect("create temp dir");
+        dir
+    }
+
+    #[test]
+    fn load_template_caches_by_path_and_mtime() {
+        let _guard = CACHE_TEST_LOCK.lock().expect("cache test lock");
+        let dir = temp_template_dir("load-cache");
         let path = dir.join("template.png");
         noise_image(8, 8, 3).save(&path).expect("save template");
         clear_template_cache();
@@ -615,5 +833,82 @@ mod tests {
         assert_eq!(first.dimensions(), (8, 8));
         let _ = std::fs::remove_dir_all(&dir);
         clear_template_cache();
+    }
+
+    #[test]
+    fn prepared_template_cache_reuses_and_invalidates() {
+        let _guard = CACHE_TEST_LOCK.lock().expect("cache test lock");
+        let dir = temp_template_dir("prepared-cache");
+        let path = dir.join("template.png");
+        noise_image(8, 8, 3).save(&path).expect("save template");
+        clear_template_cache();
+        let first = load_prepared_template(&path, true).expect("first prepared load");
+        let second = load_prepared_template(&path, true).expect("second prepared load");
+        assert!(Arc::ptr_eq(&first, &second));
+        assert_eq!(first.dimensions(), (8, 8));
+        let first_image = load_template_arc(&path).expect("first image load");
+        noise_image(16, 16, 4)
+            .save(&path)
+            .expect("overwrite template");
+        let third = load_prepared_template(&path, true).expect("third prepared load");
+        assert!(!Arc::ptr_eq(&first, &third));
+        assert_eq!(third.dimensions(), (16, 16));
+        let second_image = load_template_arc(&path).expect("second image load");
+        assert_eq!(second_image.dimensions(), (16, 16));
+        assert!(!Arc::ptr_eq(&first_image, &second_image));
+        let _ = std::fs::remove_dir_all(&dir);
+        clear_template_cache();
+    }
+
+    #[test]
+    fn prepared_template_cache_separates_grayscale_flags() {
+        let _guard = CACHE_TEST_LOCK.lock().expect("cache test lock");
+        let dir = temp_template_dir("prepared-grayscale");
+        let path = dir.join("template.png");
+        noise_image(8, 8, 5).save(&path).expect("save template");
+        clear_template_cache();
+        let gray = load_prepared_template(&path, true).expect("gray load");
+        let color = load_prepared_template(&path, false).expect("color load");
+        assert!(gray.grayscale());
+        assert!(!color.grayscale());
+        assert!(!Arc::ptr_eq(&gray, &color));
+        assert_eq!(gray.dimensions(), color.dimensions());
+        let gray_again = load_prepared_template(&path, true).expect("gray reload");
+        assert!(Arc::ptr_eq(&gray, &gray_again));
+        let _ = std::fs::remove_dir_all(&dir);
+        clear_template_cache();
+    }
+
+    #[test]
+    fn prepared_api_matches_find_template() {
+        let (scene, patch) = scene_with_patch();
+        for grayscale in [true, false] {
+            for multi_scale in [true, false] {
+                let direct = find_template(&scene, &patch, 0.8, grayscale, multi_scale);
+                let prepared_screen = PreparedScreen::new(&scene, grayscale);
+                let prepared_template = PreparedTemplate::from_rgb(&patch, grayscale, None);
+                let prepared =
+                    find_template_prepared(&prepared_screen, &prepared_template, 0.8, multi_scale);
+                assert_eq!(
+                    direct.map(|(score, pos)| (score.to_bits(), pos)),
+                    prepared.map(|(score, pos)| (score.to_bits(), pos))
+                );
+            }
+        }
+        let big_scene = noise_image(800, 600, 4321);
+        let big_patch = image::imageops::crop_imm(&big_scene, 400, 300, 40, 40).to_image();
+        for grayscale in [true, false] {
+            for multi_scale in [true, false] {
+                let direct = find_template(&big_scene, &big_patch, 0.8, grayscale, multi_scale);
+                let prepared_screen = PreparedScreen::new(&big_scene, grayscale);
+                let prepared_template = PreparedTemplate::from_rgb(&big_patch, grayscale, None);
+                let prepared =
+                    find_template_prepared(&prepared_screen, &prepared_template, 0.8, multi_scale);
+                assert_eq!(
+                    direct.map(|(score, pos)| (score.to_bits(), pos)),
+                    prepared.map(|(score, pos)| (score.to_bits(), pos))
+                );
+            }
+        }
     }
 }

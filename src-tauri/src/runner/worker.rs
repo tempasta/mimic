@@ -379,7 +379,7 @@ impl Worker {
 
     pub(crate) fn find_image(&mut self, trigger: &MacroTrigger) -> Option<[i32; 2]> {
         let name = self.macro_def.name.clone();
-        let template_paths = trigger.all_templates();
+        let template_paths = trigger.all_template_refs();
         if template_paths.is_empty() {
             self.fatal_stop(
                 format!("[{}] No template image configured.", name),
@@ -404,15 +404,17 @@ impl Worker {
             }
         };
         let (grayscale, multi_scale) = self.matching_options();
+        let prepared_screen = matcher::PreparedScreen::new(&view_image, grayscale);
         let mut candidates: Vec<Option<ImageCandidate>> = Vec::new();
         for path in template_paths {
-            let template = match matcher::load_template(&paths::abs_path(&path)) {
+            let template = match matcher::load_prepared_template(&paths::abs_path(path), grayscale)
+            {
                 Ok(template) => template,
                 Err(_) => {
-                    let basename = Path::new(&path)
+                    let basename = Path::new(path)
                         .file_name()
                         .and_then(|value| value.to_str())
-                        .unwrap_or(path.as_str());
+                        .unwrap_or(path);
                     self.fatal_stop(
                         format!("[{}] Template missing: {}", name, basename),
                         format!("Template missing: {basename}"),
@@ -423,11 +425,10 @@ impl Worker {
                 }
             };
             let (tw, th) = template.dimensions();
-            let found = matcher::find_template(
-                &view_image,
+            let found = matcher::find_template_prepared(
+                &prepared_screen,
                 &template,
                 trigger.confidence,
-                grayscale,
                 multi_scale,
             );
             candidates.push(found.map(|(score, pos)| (score, pos, tw, th)));
@@ -608,15 +609,17 @@ impl Worker {
             self.log(format!("[{}] Condition template missing: (none).", name));
             return false;
         }
-        let template = match matcher::load_template(&paths::abs_path(&path)) {
+        let (grayscale, multi_scale) = self.matching_options();
+        let template = match matcher::load_prepared_template(&paths::abs_path(&path), grayscale) {
             Ok(template) => template,
             Err(_) => {
                 self.log(format!("[{}] Condition template missing: {}.", name, path));
                 return false;
             }
         };
-        let (grayscale, multi_scale) = self.matching_options();
-        matcher::find_template(&view, &template, spec.confidence, grayscale, multi_scale).is_some()
+        let prepared_screen = matcher::PreparedScreen::new(&view, grayscale);
+        matcher::find_template_prepared(&prepared_screen, &template, spec.confidence, multi_scale)
+            .is_some()
     }
 
     pub(crate) fn run(mut self) {

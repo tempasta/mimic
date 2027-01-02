@@ -1,10 +1,11 @@
 //! Win32 capture, PrintWindow, BitBlt, and capture cache helpers.
 
+use std::cell::RefCell;
 use std::ffi::c_void;
 use std::sync::Arc;
 use std::time::Instant;
 
-use image::{Rgb, RgbImage};
+use image::RgbImage;
 use windows::Win32::Foundation::{HWND, RECT};
 use windows::Win32::Graphics::Gdi::{
     BI_RGB, BITMAPINFO, BITMAPINFOHEADER, BitBlt, CreateCompatibleBitmap, CreateCompatibleDC,
@@ -93,8 +94,27 @@ fn select_bitmap(dc: HDC, bitmap: HBITMAP) -> Result<SelectGuard, String> {
     Ok(SelectGuard { dc, old })
 }
 
-fn read_bitmap(dc: HDC, bitmap: HBITMAP, width: i32, height: i32) -> Option<RgbImage> {
-    if width <= 0 || height <= 0 {
+thread_local! {
+    static BITMAP_SCRATCH: RefCell<Vec<u8>> = const { RefCell::new(Vec::new()) };
+}
+
+fn read_bitmap_region(
+    dc: HDC,
+    bitmap: HBITMAP,
+    width: i32,
+    height: i32,
+    region: [i32; 4],
+) -> Option<RgbImage> {
+    let [region_x, region_y, region_width, region_height] = region;
+    if width <= 0
+        || height <= 0
+        || region_width <= 0
+        || region_height <= 0
+        || region_x < 0
+        || region_y < 0
+        || region_x + region_width > width
+        || region_y + region_height > height
+    {
         return None;
     }
     let mut info = BITMAPINFO {
@@ -114,27 +134,50 @@ fn read_bitmap(dc: HDC, bitmap: HBITMAP, width: i32, height: i32) -> Option<RgbI
         ..Default::default()
     };
     let pixel_count = (width as usize).checked_mul(height as usize)?;
-    let mut buffer = vec![0u8; pixel_count.checked_mul(4)?];
-    let lines = unsafe {
-        GetDIBits(
-            dc,
-            bitmap,
-            0,
-            height as u32,
-            Some(buffer.as_mut_ptr() as *mut c_void),
-            &mut info,
-            DIB_RGB_COLORS,
-        )
-    };
-    if lines == 0 {
-        return None;
-    }
-    let mut image = RgbImage::new(width as u32, height as u32);
-    for (index, pixel) in image.pixels_mut().enumerate() {
-        let offset = index * 4;
-        *pixel = Rgb([buffer[offset + 2], buffer[offset + 1], buffer[offset]]);
-    }
-    Some(image)
+    let byte_len = pixel_count.checked_mul(4)?;
+    let region_width = region_width as usize;
+    let region_height = region_height as usize;
+    let rgb_len = region_width.checked_mul(region_height)?.checked_mul(3)?;
+    BITMAP_SCRATCH.with(|cell| {
+        let Ok(mut buffer) = cell.try_borrow_mut() else {
+            return None;
+        };
+        buffer.clear();
+        buffer.resize(byte_len, 0);
+        let lines = unsafe {
+            GetDIBits(
+                dc,
+                bitmap,
+                0,
+                height as u32,
+                Some(buffer.as_mut_ptr() as *mut c_void),
+                &mut info,
+                DIB_RGB_COLORS,
+            )
+        };
+        if lines == 0 {
+            return None;
+        }
+        let row_stride = width as usize * 4;
+        let src_x_offset = region_x as usize * 4;
+        let mut rgb = vec![0u8; rgb_len];
+        for local_y in 0..region_height {
+            let src_row = (region_y as usize + local_y) * row_stride + src_x_offset;
+            let dst_row = local_y * region_width * 3;
+            for local_x in 0..region_width {
+                let src = src_row + local_x * 4;
+                let dst = dst_row + local_x * 3;
+                rgb[dst] = buffer[src + 2];
+                rgb[dst + 1] = buffer[src + 1];
+                rgb[dst + 2] = buffer[src];
+            }
+        }
+        RgbImage::from_raw(region_width as u32, region_height as u32, rgb)
+    })
+}
+
+fn read_bitmap(dc: HDC, bitmap: HBITMAP, width: i32, height: i32) -> Option<RgbImage> {
+    read_bitmap_region(dc, bitmap, width, height, [0, 0, width, height])
 }
 
 fn capture_screen_region(left: i32, top: i32, width: i32, height: i32) -> Result<RgbImage, String> {
@@ -218,15 +261,19 @@ fn capture_window_print(hwnd: HWND) -> Option<(RgbImage, [i32; 2])> {
     if ok == 0 {
         return None;
     }
-    let image = read_bitmap(memory_dc.0, bitmap.0, width, height)?;
     let offset_x = (client_x - rect.left).max(0);
     let offset_y = (client_y - rect.top).max(0);
-    if offset_x + client_w as i32 <= width && offset_y + client_h as i32 <= height {
-        let cropped =
-            image::imageops::crop_imm(&image, offset_x as u32, offset_y as u32, client_w, client_h)
-                .to_image();
-        return Some((cropped, [client_x, client_y]));
-    }
+    let image = if offset_x + client_w as i32 <= width && offset_y + client_h as i32 <= height {
+        read_bitmap_region(
+            memory_dc.0,
+            bitmap.0,
+            width,
+            height,
+            [offset_x, offset_y, client_w as i32, client_h as i32],
+        )?
+    } else {
+        read_bitmap(memory_dc.0, bitmap.0, width, height)?
+    };
     Some((image, [client_x, client_y]))
 }
 
@@ -325,6 +372,9 @@ pub fn crop_frame(frame: &CapturedFrame, rect: [i32; 4]) -> Option<Arc<RgbImage>
     let y1 = (y as i64 + height as i64).min(image_h);
     if x1 <= x0 || y1 <= y0 {
         return None;
+    }
+    if x0 == 0 && y0 == 0 && x1 == image_w && y1 == image_h {
+        return Some(Arc::clone(&frame.image));
     }
     let cropped = image::imageops::crop_imm(
         frame.image.as_ref(),
@@ -428,6 +478,18 @@ mod tests {
         assert_eq!((cropped.width(), cropped.height()), (40, 40));
         assert!(crop_frame(&frame, [200, 200, 10, 10]).is_none());
         assert!(crop_frame(&frame, [0, 0, 0, 0]).is_none());
+    }
+
+    #[test]
+    fn crop_frame_reuses_full_frame() {
+        let frame = full_frame(RgbImage::from_pixel(20, 10, image::Rgb([1, 2, 3])), [4, 5]);
+        let same = crop_frame(&frame, [0, 0, 20, 10]).expect("full frame");
+        assert!(Arc::ptr_eq(&same, &frame.image));
+        let clamped = crop_frame(&frame, [-5, -5, 40, 40]).expect("clamped full frame");
+        assert!(Arc::ptr_eq(&clamped, &frame.image));
+        let partial = crop_frame(&frame, [0, 0, 19, 10]).expect("partial frame");
+        assert!(!Arc::ptr_eq(&partial, &frame.image));
+        assert_eq!((partial.width(), partial.height()), (19, 10));
     }
 
     #[test]

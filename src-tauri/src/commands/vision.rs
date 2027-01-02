@@ -155,17 +155,21 @@ fn run_test_match(
     let view: &RgbImage = view.as_ref();
 
     if trigger.mode == "image" || trigger.mode == "image_absent" {
-        let paths = trigger.all_templates();
-        if paths.is_empty() {
+        let template_paths = trigger.all_template_refs();
+        if template_paths.is_empty() {
             result.error = Some("No template image configured.".to_string());
             return result;
         }
-        let mut best: Option<((f64, [i32; 2]), RgbImage)> = None;
-        for path in paths {
-            let Ok(template) = matcher::load_template(&paths::abs_path(&path)) else {
+        let prepared_screen = matcher::PreparedScreen::new(view, grayscale);
+        type TemplateMatchCandidate = ((f64, [i32; 2]), Arc<matcher::PreparedTemplate>);
+        let mut best: Option<TemplateMatchCandidate> = None;
+        for path in template_paths {
+            let Ok(template) = matcher::load_prepared_template(&paths::abs_path(path), grayscale)
+            else {
                 continue;
             };
-            let Some(found) = matcher::find_template(view, &template, 0.0, grayscale, multi_scale)
+            let Some(found) =
+                matcher::find_template_prepared(&prepared_screen, &template, 0.0, multi_scale)
             else {
                 continue;
             };
@@ -180,13 +184,14 @@ fn run_test_match(
             result.error = Some("Template could not be matched.".to_string());
             return result;
         };
-        let tw = template.width() as i32;
-        let th = template.height() as i32;
+        let (tw, th) = template.dimensions();
+        let tw = tw as i32;
+        let th = th as i32;
         let x = position[0];
         let y = position[1];
         result.confidence = score;
         result.found = score >= trigger.confidence;
-        result.template_png_base64 = encode_png_base64(&template);
+        result.template_png_base64 = template.rgb_image().and_then(encode_png_base64);
         result.position = Some([base[0] + x + tw / 2, base[1] + y + th / 2]);
         let pad = 30;
         let crop_rect = [
